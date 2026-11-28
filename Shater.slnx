@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/Src/">
+    <Project Path="Src/Shater.API/Shater.API.csproj" />
+  </Folder>
+  <Folder Name="/Src/Modules/" />
+  <Folder Name="/Src/Modules/User/">
+    <Project Path="Src/Modules/User/Module.User.Application/Module.User.Application.csproj" />
+    <Project Path="Src/Modules/User/Module.User.Domain/Module.User.Domain.csproj" />
+    <Project Path="Src/Modules/User/Module.User.Infrastructure/Module.User.Infrastructure.csproj" />
+    <Project Path="Src/Modules/User/Module.User.PublicAPI/Module.User.PublicAPI.csproj" />
+  </Folder>
+</Solution>

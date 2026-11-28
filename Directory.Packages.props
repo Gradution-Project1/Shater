@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Centralized NuGet versions (Central Package Management).
+         Add packages here, e.g.:
+         <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />
+         <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0" />
+         <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+    -->
+  </ItemGroup>
+</Project>

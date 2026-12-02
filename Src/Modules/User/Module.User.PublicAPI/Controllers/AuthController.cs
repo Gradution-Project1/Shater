@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Module.User.Application.Common.Errors;
+using Module.User.Application.Common.Results;
 using Module.User.Application.DTO;
-using Module.User.Application.Exceptions;
 using Module.User.Application.Interfaces.Services;
 
 namespace Module.User.PublicAPI.Controllers;
@@ -21,27 +23,26 @@ public class AuthController : ControllerBase
         [FromBody] RegisterRequestDto request,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            var response = await _authService.RegisterAsync(
-                request,
-                cancellationToken);
+        var result = await _authService.RegisterAsync(
+            request,
+            cancellationToken);
 
-            return Ok(response);
-        }
-        catch (DuplicateEmailException ex)
+        if (result.IsFailure)
+            return ToErrorResult(result.Error);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToErrorResult(Error error)
+    {
+        var statusCode = error.Code == AuthErrors.DuplicateEmail.Code
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status400BadRequest;
+
+        return StatusCode(statusCode, new
         {
-            return Conflict(new
-            {
-                Message = ex.Message
-            });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new
-            {
-                Message = ex.Message
-            });
-        }
+            code = error.Code,
+            message = error.Description
+        });
     }
 }

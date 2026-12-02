@@ -5,8 +5,9 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Module.User.Application.Common.Errors;
+using Module.User.Application.Common.Results;
 using Module.User.Application.DTO;
-using Module.User.Application.Exceptions;
 using Module.User.Application.Interfaces.Services;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
@@ -27,7 +28,7 @@ public class AuthService : IAuthService
         _jwtSettings = jwtOptions.Value;
     }
 
-    public async Task<RegisterResponseDto> RegisterAsync(
+    public async Task<Result<RegisterResponseDto>> RegisterAsync(
         RegisterRequestDto request,
         CancellationToken cancellationToken = default)
     {
@@ -36,7 +37,7 @@ public class AuthService : IAuthService
         var existingUser = await _userManager.FindByEmailAsync(email);
 
         if (existingUser is not null)
-            throw new DuplicateEmailException(email);
+            return Result<RegisterResponseDto>.Failure(AuthErrors.DuplicateEmail);
 
         var user = new UserEntity
         {
@@ -55,22 +56,23 @@ public class AuthService : IAuthService
             if (result.Errors.Any(error =>
                     error.Code is "DuplicateEmail" or "DuplicateUserName"))
             {
-                throw new DuplicateEmailException(email);
+                return Result<RegisterResponseDto>.Failure(AuthErrors.DuplicateEmail);
             }
 
             var errors = string.Join(
                 " | ",
                 result.Errors.Select(error => error.Description));
 
-            throw new InvalidOperationException(errors);
+            return Result<RegisterResponseDto>.Failure(
+                AuthErrors.RegistrationFailed(errors));
         }
 
         var token = GenerateAccessToken(user);
 
-        return new RegisterResponseDto
+        return Result<RegisterResponseDto>.Success(new RegisterResponseDto
         {
             AccessToken = token
-        };
+        });
     }
 
    private string GenerateAccessToken(UserEntity user)

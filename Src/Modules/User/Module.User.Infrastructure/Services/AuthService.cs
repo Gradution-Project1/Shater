@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Module.User.Application.DTO;
+using Module.User.Application.Exceptions;
 using Module.User.Application.Interfaces.Services;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
@@ -30,17 +31,19 @@ public class AuthService : IAuthService
         RegisterRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        var existingUser = await _userManager.FindByEmailAsync(request.Email);
+        var email = request.Email.Trim();
+
+        var existingUser = await _userManager.FindByEmailAsync(email);
 
         if (existingUser is not null)
-            throw new InvalidOperationException("Email is already registered.");
+            throw new DuplicateEmailException(email);
 
         var user = new UserEntity
         {
-            UserName = request.Email,
-            Email = request.Email,
-            FirstName = request.FirstName,
-            LastName = request.LastName,
+            UserName = email,
+            Email = email,
+            FirstName = request.FirstName.Trim(),
+            LastName = request.LastName.Trim(),
             Role = UserRole.Parent,
             Status = AccountStatus.pending
         };
@@ -49,6 +52,12 @@ public class AuthService : IAuthService
 
         if (!result.Succeeded)
         {
+            if (result.Errors.Any(error =>
+                    error.Code is "DuplicateEmail" or "DuplicateUserName"))
+            {
+                throw new DuplicateEmailException(email);
+            }
+
             var errors = string.Join(
                 " | ",
                 result.Errors.Select(error => error.Description));

@@ -1,5 +1,6 @@
 
 using System.Text;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Module.User.PublicAPI;
@@ -39,6 +40,15 @@ builder.Services
             ClockSkew = TimeSpan.Zero
         };
     });
+
+// AddIdentity (inside AddUserModule) sets the cookie scheme as the default.
+// Override it so [Authorize] uses the JWT bearer scheme (401 instead of a redirect).
+builder.Services.Configure<AuthenticationOptions>(options =>
+{
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+});
 
 builder.Services.AddAuthorization();
 

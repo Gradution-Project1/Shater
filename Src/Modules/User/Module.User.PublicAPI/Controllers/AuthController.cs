@@ -1,6 +1,6 @@
-
 using Microsoft.AspNetCore.Mvc;
 using Module.User.Application.DTO;
+using Module.User.Application.Exceptions;
 using Module.User.Application.Interfaces.Services;
 
 namespace Module.User.PublicAPI.Controllers;
@@ -28,6 +28,13 @@ public class AuthController : ControllerBase
                 cancellationToken);
 
             return Ok(response);
+        }
+        catch (DuplicateEmailException ex)
+        {
+            return Conflict(new
+            {
+                Message = ex.Message
+            });
         }
         catch (InvalidOperationException ex)
         {

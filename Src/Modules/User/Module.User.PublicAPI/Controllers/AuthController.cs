@@ -39,10 +39,9 @@ public class AuthController : ControllerBase
             ? StatusCodes.Status409Conflict
             : StatusCodes.Status400BadRequest;
 
-        return StatusCode(statusCode, new
-        {
-            code = error.Code,
-            message = error.Description
-        });
+        return Problem(
+            statusCode: statusCode,
+            title: error.Code,
+            detail: error.Description);
     }
 }

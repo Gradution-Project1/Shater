@@ -1,0 +1,22 @@
+
+using Module.User.Application.Authentication.Contracts;
+using Module.User.Application.Common.Results;
+
+namespace Module.User.Application.Authentication;
+
+public interface IAuthService
+{
+    Task<Result<AuthResponse>> LoginAsync(
+        LoginRequest request,
+        string? deviceInfo,
+        string? ipAddress,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<AuthResponse>> RefreshAsync(
+        RefreshTokenRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<bool>> LogoutAsync(
+        RefreshTokenRequest request,
+        CancellationToken cancellationToken = default);
+}

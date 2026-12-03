@@ -3,23 +3,37 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using Module.User.Infrastructure.Authentication;
 using Module.User.PublicAPI;
 using Module.User.PublicAPI.Controllers;
-using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Register Controllers
 builder.Services
     .AddControllers()
     .AddApplicationPart(typeof(AuthController).Assembly);
 
+// Register User Module
 builder.Services.AddUserModule(builder.Configuration);
 
-var jwtSettings = builder.Configuration.GetSection("Jwt");
+// Read JWT settings
+var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
 
-var secretKey = jwtSettings["SecretKey"]
-    ?? throw new InvalidOperationException("JWT SecretKey is missing.");
+var issuer = jwtSection["Issuer"];
+var audience = jwtSection["Audience"];
+var secretKey = jwtSection["SecretKey"];
 
+if (string.IsNullOrWhiteSpace(issuer) ||
+    string.IsNullOrWhiteSpace(audience) ||
+    string.IsNullOrWhiteSpace(secretKey))
+{
+    throw new InvalidOperationException(
+        "JWT configuration is missing. Check appsettings.json and User Secrets.");
+}
+
+// Configure JWT Authentication
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -31,18 +45,17 @@ builder.Services
                 Encoding.UTF8.GetBytes(secretKey)),
 
             ValidateIssuer = true,
-            ValidIssuer = jwtSettings["Issuer"],
+            ValidIssuer = issuer,
 
             ValidateAudience = true,
-            ValidAudience = jwtSettings["Audience"],
+            ValidAudience = audience,
 
             ValidateLifetime = true,
-            ClockSkew = TimeSpan.Zero
+            ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
 
-// AddIdentity (inside AddUserModule) sets the cookie scheme as the default.
-// Override it so [Authorize] uses the JWT bearer scheme (401 instead of a redirect).
+// Ensure JWT Bearer is the default authentication scheme
 builder.Services.Configure<AuthenticationOptions>(options =>
 {
     options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -52,6 +65,7 @@ builder.Services.Configure<AuthenticationOptions>(options =>
 
 builder.Services.AddAuthorization();
 
+// Configure Swagger
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -90,16 +104,20 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Enable Swagger in Development
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
+// Authentication and Authorization
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Map endpoints
 app.MapControllers();
+app.MapUserModule();
 
 app.MapGet("/", () => "Shater API is running");
 

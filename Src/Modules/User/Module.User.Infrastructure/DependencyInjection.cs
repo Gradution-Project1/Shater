@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,9 +26,11 @@ public static class DependencyInjection
             .AddIdentityCore<UserEntity>(options =>
             {
                 options.User.RequireUniqueEmail = true;
+                options.Password.RequiredLength = 8;
             })
             .AddRoles<IdentityRole<Guid>>()
-            .AddEntityFrameworkStores<UserDbContext>();
+            .AddEntityFrameworkStores<UserDbContext>()
+            .AddDefaultTokenProviders();
 
         services.Configure<JwtOptions>(
             configuration.GetSection(JwtOptions.SectionName));

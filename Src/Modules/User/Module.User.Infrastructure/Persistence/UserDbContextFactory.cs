@@ -7,8 +7,14 @@ public class UserDbContextFactory : IDesignTimeDbContextFactory<UserDbContext>
 {
     public UserDbContext CreateDbContext(string[] args)
     {
-        const string connectionString =
-            "Server=(localdb)\\MSSQLLocalDB;Database=ShaterDB;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true";
+        var connectionString =
+            Environment.GetEnvironmentVariable("SHATER_CONNECTION_STRING");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "SHATER_CONNECTION_STRING environment variable is not configured.");
+        }
 
         var options = new DbContextOptionsBuilder<UserDbContext>()
             .UseSqlServer(connectionString, sql =>

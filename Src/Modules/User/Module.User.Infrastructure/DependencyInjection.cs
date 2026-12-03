@@ -1,7 +1,11 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Module.User.Application.Authentication;
+using Module.User.Infrastructure.Authentication;
 using Module.User.Infrastructure.Persistence;
+using UserEntity = Module.User.Domain.Models.User;
 
 namespace Module.User.Infrastructure;
 
@@ -14,7 +18,23 @@ public static class DependencyInjection
         services.AddDbContext<UserDbContext>(options =>
             options.UseSqlServer(
                 configuration.GetConnectionString("DefaultConnection"),
-                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "user")));
+                sql => sql.MigrationsHistoryTable(
+                    "__EFMigrationsHistory", "user")));
+
+        services
+            .AddIdentityCore<UserEntity>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+            })
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<UserDbContext>();
+
+        services.Configure<JwtOptions>(
+            configuration.GetSection(JwtOptions.SectionName));
+
+        services.AddSingleton<JwtTokenGenerator>();
+
+        services.AddScoped<IAuthService, AuthService>();
 
         return services;
     }

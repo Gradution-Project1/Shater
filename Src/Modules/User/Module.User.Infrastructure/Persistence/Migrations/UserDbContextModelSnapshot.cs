@@ -184,6 +184,40 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.ToTable("AccountDeletionRequests", "user");
                 });
 
+            modelBuilder.Entity("Module.User.Domain.Models.ApprovalContent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Version", "IsActive");
+
+                    b.ToTable("ApprovalContents", "user");
+                });
+
             modelBuilder.Entity("Module.User.Domain.Models.ChildProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -241,22 +275,27 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.ToTable("EmailVerificationTokens", "user");
                 });
 
-            modelBuilder.Entity("Module.User.Domain.Models.ParentalConsent", b =>
+            modelBuilder.Entity("Module.User.Domain.Models.ParentApproval", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("ChildId")
+                    b.Property<Guid>("ContentId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTime>("ConsentTimestamp")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("ConsentVersion")
+                    b.Property<string>("ContentVersion")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("IpAddress")
                         .HasMaxLength(45)
@@ -267,12 +306,12 @@ namespace Module.User.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ChildId")
+                    b.HasIndex("ContentId");
+
+                    b.HasIndex("ParentId")
                         .IsUnique();
 
-                    b.HasIndex("ParentId");
-
-                    b.ToTable("ParentalConsents", "user");
+                    b.ToTable("ParentApprovals", "user");
                 });
 
             modelBuilder.Entity("Module.User.Domain.Models.PasswordResetToken", b =>
@@ -508,6 +547,38 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Module.User.Domain.Models.ApprovalContent", b =>
+                {
+                    b.OwnsMany("Module.User.Domain.Models.ApprovalSection", "Sections", b1 =>
+                        {
+                            b1.Property<Guid>("ApprovalContentId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate();
+
+                            b1.Property<string>("Heading")
+                                .IsRequired()
+                                .HasMaxLength(200);
+
+                            b1.Property<string>("Text")
+                                .IsRequired()
+                                .HasMaxLength(4000);
+
+                            b1.HasKey("ApprovalContentId", "__synthesizedOrdinal");
+
+                            b1.ToTable("ApprovalContents", "user");
+
+                            b1
+                                .ToJson("Content")
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ApprovalContentId");
+                        });
+
+                    b.Navigation("Sections");
+                });
+
             modelBuilder.Entity("Module.User.Domain.Models.ChildProfile", b =>
                 {
                     b.HasOne("Module.User.Domain.Models.User", "Parent")
@@ -530,21 +601,21 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Module.User.Domain.Models.ParentalConsent", b =>
+            modelBuilder.Entity("Module.User.Domain.Models.ParentApproval", b =>
                 {
-                    b.HasOne("Module.User.Domain.Models.ChildProfile", "Child")
-                        .WithOne("Consent")
-                        .HasForeignKey("Module.User.Domain.Models.ParentalConsent", "ChildId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Module.User.Domain.Models.User", "Parent")
-                        .WithMany("Consents")
-                        .HasForeignKey("ParentId")
+                    b.HasOne("Module.User.Domain.Models.ApprovalContent", "Content")
+                        .WithMany()
+                        .HasForeignKey("ContentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Child");
+                    b.HasOne("Module.User.Domain.Models.User", "Parent")
+                        .WithMany("Approvals")
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Content");
 
                     b.Navigation("Parent");
                 });
@@ -571,18 +642,13 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Module.User.Domain.Models.ChildProfile", b =>
-                {
-                    b.Navigation("Consent");
-                });
-
             modelBuilder.Entity("Module.User.Domain.Models.User", b =>
                 {
                     b.Navigation("AccountDeletionRequests");
 
-                    b.Navigation("Children");
+                    b.Navigation("Approvals");
 
-                    b.Navigation("Consents");
+                    b.Navigation("Children");
 
                     b.Navigation("EmailVerificationTokens");
 

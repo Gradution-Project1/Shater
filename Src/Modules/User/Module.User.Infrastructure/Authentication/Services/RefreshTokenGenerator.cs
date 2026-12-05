@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Module.User.Infrastructure.Authentication;
+namespace Module.User.Infrastructure.Authentication.Services;
 
 public static class RefreshTokenGenerator
 {

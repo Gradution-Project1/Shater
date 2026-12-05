@@ -1,11 +1,16 @@
-
 using Module.User.Application.Authentication.Contracts;
 using Module.User.Application.Common.Results;
 
-namespace Module.User.Application.Authentication;
+namespace Module.User.Application.Authentication.Services;
 
 public interface IAuthService
 {
+    Task<Result<AuthResponse>> RegisterAsync(
+        RegisterRequest request,
+        string? deviceInfo,
+        string? ipAddress,
+        CancellationToken cancellationToken = default);
+
     Task<Result<AuthResponse>> LoginAsync(
         LoginRequest request,
         string? deviceInfo,

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using Module.User.Infrastructure.Authentication;
+using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.PublicAPI;
 using Module.User.PublicAPI.Controllers;
 
@@ -19,7 +19,7 @@ builder.Services
 builder.Services.AddUserModule(builder.Configuration);
 
 // Read JWT settings
-var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+var jwtSection = builder.Configuration.GetSection(JwtSettings.SectionName);
 
 var issuer = jwtSection["Issuer"];
 var audience = jwtSection["Audience"];
@@ -117,7 +117,6 @@ app.UseAuthorization();
 
 // Map endpoints
 app.MapControllers();
-app.MapUserModule();
 
 app.MapGet("/", () => "Shater API is running");
 

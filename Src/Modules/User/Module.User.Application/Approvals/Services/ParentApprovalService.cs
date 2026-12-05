@@ -1,32 +1,32 @@
-using Microsoft.EntityFrameworkCore;
+using Module.User.Application.Approvals.Abstractions;
 using Module.User.Application.Approvals.Contracts;
 using Module.User.Application.Approvals.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
-using Module.User.Infrastructure.Persistence;
 
-namespace Module.User.Infrastructure.Approvals.Services;
+namespace Module.User.Application.Approvals.Services;
 
 public class ParentApprovalService : IParentApprovalService
 {
     private const string ApprovedDecision = "approved";
     private const string RejectedDecision = "rejected";
 
-    private readonly UserDbContext _dbContext;
+    private readonly IParentApprovalRepository _repository;
 
-    public ParentApprovalService(UserDbContext dbContext)
+    public ParentApprovalService(IParentApprovalRepository repository)
     {
-        _dbContext = dbContext;
+        _repository = repository;
     }
 
     public async Task<Result<ApprovalContentResponse>> GetContentAsync(
         Guid parentId,
         CancellationToken cancellationToken = default)
     {
-        var parentExists = await _dbContext.Users
-            .AnyAsync(x => x.Id == parentId, cancellationToken);
+        var parentExists = await _repository.ParentExistsAsync(
+            parentId,
+            cancellationToken);
 
         if (!parentExists)
         {
@@ -34,11 +34,7 @@ public class ParentApprovalService : IParentApprovalService
                 ApprovalErrors.ParentNotFound);
         }
 
-        var content = await _dbContext.ApprovalContents
-            .AsNoTracking()
-            .Where(x => x.IsActive)
-            .OrderByDescending(x => x.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+        var content = await _repository.GetActiveContentAsync(cancellationToken);
 
         if (content is null)
         {
@@ -66,8 +62,9 @@ public class ParentApprovalService : IParentApprovalService
         string? ipAddress,
         CancellationToken cancellationToken = default)
     {
-        var parentExists = await _dbContext.Users
-            .AnyAsync(x => x.Id == parentId, cancellationToken);
+        var parentExists = await _repository.ParentExistsAsync(
+            parentId,
+            cancellationToken);
 
         if (!parentExists)
         {
@@ -88,11 +85,9 @@ public class ParentApprovalService : IParentApprovalService
                 ApprovalErrors.InvalidDecision);
         }
 
-        var content = await _dbContext.ApprovalContents
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                x => x.Id == contentId && x.IsActive,
-                cancellationToken);
+        var content = await _repository.GetActiveContentAsync(
+            contentId,
+            cancellationToken);
 
         if (content is null)
         {
@@ -100,8 +95,9 @@ public class ParentApprovalService : IParentApprovalService
                 ApprovalErrors.ContentNotFound);
         }
 
-        var approval = await _dbContext.ParentApprovals
-            .SingleOrDefaultAsync(x => x.ParentId == parentId, cancellationToken);
+        var approval = await _repository.GetByParentIdAsync(
+            parentId,
+            cancellationToken);
 
         if (approval is null)
         {
@@ -111,16 +107,16 @@ public class ParentApprovalService : IParentApprovalService
                 ParentId = parentId
             };
 
-            _dbContext.ParentApprovals.Add(approval);
+            ApplyDecision(approval, content, decision, ipAddress);
+
+            await _repository.AddAsync(approval, cancellationToken);
         }
+        else
+        {
+            ApplyDecision(approval, content, decision, ipAddress);
 
-        approval.ContentId = content.Id;
-        approval.ContentVersion = content.Version;
-        approval.Decision = decision;
-        approval.DecidedAt = DateTime.UtcNow;
-        approval.IpAddress = LimitLength(ipAddress, 45);
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
+            await _repository.UpdateAsync(approval, cancellationToken);
+        }
 
         var message = decision == ApprovalDecision.approved
             ? "Parent approval submitted successfully"
@@ -138,22 +134,30 @@ public class ParentApprovalService : IParentApprovalService
         Guid parentId,
         CancellationToken cancellationToken = default)
     {
-        var activeContentId = await _dbContext.ApprovalContents
-            .Where(x => x.IsActive)
-            .Select(x => (Guid?)x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var content = await _repository.GetActiveContentAsync(cancellationToken);
 
-        if (activeContentId is null)
+        if (content is null)
         {
             return false;
         }
 
-        return await _dbContext.ParentApprovals
-            .AnyAsync(
-                x => x.ParentId == parentId &&
-                     x.ContentId == activeContentId &&
-                     x.Decision == ApprovalDecision.approved,
-                cancellationToken);
+        return await _repository.HasApprovedAsync(
+            parentId,
+            content.Id,
+            cancellationToken);
+    }
+
+    private static void ApplyDecision(
+        ParentApproval approval,
+        ApprovalContent content,
+        ApprovalDecision decision,
+        string? ipAddress)
+    {
+        approval.ContentId = content.Id;
+        approval.ContentVersion = content.Version;
+        approval.Decision = decision;
+        approval.DecidedAt = DateTime.UtcNow;
+        approval.IpAddress = LimitLength(ipAddress, 45);
     }
 
     private static bool TryParseDecision(

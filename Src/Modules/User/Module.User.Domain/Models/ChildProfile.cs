@@ -10,6 +10,4 @@ public class ChildProfile
     public string Nickname { get; set; } = string.Empty;
 
     public DateOnly? DobYearMonth { get; set; }
-
-    public ParentalConsent? Consent { get; set; }
 }

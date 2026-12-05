@@ -15,6 +15,8 @@ public class UserDbContext : IdentityDbContext<UserEntity, IdentityRole<Guid>, G
 
     public DbSet<ChildProfile> ChildProfiles => Set<ChildProfile>();
     public DbSet<ParentalConsent> ParentalConsents => Set<ParentalConsent>();
+    public DbSet<ApprovalContent> ApprovalContents => Set<ApprovalContent>();
+    public DbSet<ParentApproval> ParentApprovals => Set<ParentApproval>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();

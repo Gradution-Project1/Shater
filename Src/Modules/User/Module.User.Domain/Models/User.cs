@@ -14,6 +14,7 @@ public class User : IdentityUser<Guid>
 
     public ICollection<ChildProfile> Children { get; set; } = new List<ChildProfile>();
     public ICollection<ParentalConsent> Consents { get; set; } = new List<ParentalConsent>();
+    public ICollection<ParentApproval> Approvals { get; set; } = new List<ParentApproval>();
     public ICollection<UserSession> Sessions { get; set; } = new List<UserSession>();
     public ICollection<PasswordResetToken> PasswordResetTokens { get; set; } = new List<PasswordResetToken>();
     public ICollection<EmailVerificationToken> EmailVerificationTokens { get; set; } = new List<EmailVerificationToken>();

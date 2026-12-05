@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Module.User.Application.Approvals.Services;
 using Module.User.Application.Authentication.Services;
+using Module.User.Infrastructure.Approvals.Services;
 using Module.User.Infrastructure.Authentication.Services;
 using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.Infrastructure.Persistence;
@@ -38,6 +40,7 @@ public static class DependencyInjection
         services.AddSingleton<JwtTokenGenerator>();
 
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IParentApprovalService, ParentApprovalService>();
 
         return services;
     }

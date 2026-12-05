@@ -184,6 +184,40 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.ToTable("AccountDeletionRequests", "user");
                 });
 
+            modelBuilder.Entity("Module.User.Domain.Models.ApprovalContent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Version", "IsActive");
+
+                    b.ToTable("ApprovalContents", "user");
+                });
+
             modelBuilder.Entity("Module.User.Domain.Models.ChildProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -239,6 +273,45 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("EmailVerificationTokens", "user");
+                });
+
+            modelBuilder.Entity("Module.User.Domain.Models.ParentApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ContentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<Guid>("ParentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentId");
+
+                    b.HasIndex("ParentId")
+                        .IsUnique();
+
+                    b.ToTable("ParentApprovals", "user");
                 });
 
             modelBuilder.Entity("Module.User.Domain.Models.ParentalConsent", b =>
@@ -508,6 +581,38 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Module.User.Domain.Models.ApprovalContent", b =>
+                {
+                    b.OwnsMany("Module.User.Domain.Models.ApprovalSection", "Sections", b1 =>
+                        {
+                            b1.Property<Guid>("ApprovalContentId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate();
+
+                            b1.Property<string>("Heading")
+                                .IsRequired()
+                                .HasMaxLength(200);
+
+                            b1.Property<string>("Text")
+                                .IsRequired()
+                                .HasMaxLength(4000);
+
+                            b1.HasKey("ApprovalContentId", "__synthesizedOrdinal");
+
+                            b1.ToTable("ApprovalContents", "user");
+
+                            b1
+                                .ToJson("Content")
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ApprovalContentId");
+                        });
+
+                    b.Navigation("Sections");
+                });
+
             modelBuilder.Entity("Module.User.Domain.Models.ChildProfile", b =>
                 {
                     b.HasOne("Module.User.Domain.Models.User", "Parent")
@@ -528,6 +633,25 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Module.User.Domain.Models.ParentApproval", b =>
+                {
+                    b.HasOne("Module.User.Domain.Models.ApprovalContent", "Content")
+                        .WithMany()
+                        .HasForeignKey("ContentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Module.User.Domain.Models.User", "Parent")
+                        .WithMany("Approvals")
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Content");
+
+                    b.Navigation("Parent");
                 });
 
             modelBuilder.Entity("Module.User.Domain.Models.ParentalConsent", b =>
@@ -579,6 +703,8 @@ namespace Module.User.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Module.User.Domain.Models.User", b =>
                 {
                     b.Navigation("AccountDeletionRequests");
+
+                    b.Navigation("Approvals");
 
                     b.Navigation("Children");
 

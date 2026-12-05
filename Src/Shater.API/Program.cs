@@ -5,8 +5,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Module.User.Infrastructure.Authentication.Settings;
-using Module.User.Infrastructure.Approvals.Seed;
-using Module.User.Infrastructure.Persistence;
 using Module.User.PublicAPI;
 using Module.User.PublicAPI.Controllers;
 
@@ -121,21 +119,5 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.MapGet("/", () => "Shater API is running");
-
-// Seed reference data (idempotent).
-await using (var scope = app.Services.CreateAsyncScope())
-{
-    try
-    {
-        await ApprovalContentSeeder.SeedAsync(
-            scope.ServiceProvider.GetRequiredService<UserDbContext>());
-    }
-    catch (Exception exception)
-    {
-        app.Logger.LogWarning(
-            exception,
-            "Approval content seeding was skipped. Run the database migrations first.");
-    }
-}
 
 app.Run();

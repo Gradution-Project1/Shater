@@ -1,6 +1,6 @@
-namespace Module.User.Infrastructure.Authentication;
+namespace Module.User.Infrastructure.Authentication.Settings;
 
-public class JwtOptions
+public class JwtSettings
 {
     public const string SectionName = "Jwt";
 

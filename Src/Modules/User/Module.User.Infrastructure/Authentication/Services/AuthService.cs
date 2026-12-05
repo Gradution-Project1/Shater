@@ -2,34 +2,35 @@ using System.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Module.User.Application.Authentication;
 using Module.User.Application.Authentication.Contracts;
+using Module.User.Application.Authentication.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
+using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.Infrastructure.Persistence;
 using UserEntity = Module.User.Domain.Models.User;
 
-namespace Module.User.Infrastructure.Authentication;
+namespace Module.User.Infrastructure.Authentication.Services;
 
 public class AuthService : IAuthService
 {
     private readonly UserManager<UserEntity> _userManager;
     private readonly UserDbContext _dbContext;
     private readonly JwtTokenGenerator _jwtTokenGenerator;
-    private readonly JwtOptions _jwtOptions;
+    private readonly JwtSettings _jwtSettings;
 
     public AuthService(
         UserManager<UserEntity> userManager,
         UserDbContext dbContext,
         JwtTokenGenerator jwtTokenGenerator,
-        IOptions<JwtOptions> jwtOptions)
+        IOptions<JwtSettings> jwtOptions)
     {
         _userManager = userManager;
         _dbContext = dbContext;
         _jwtTokenGenerator = jwtTokenGenerator;
-        _jwtOptions = jwtOptions.Value;
+        _jwtSettings = jwtOptions.Value;
     }
 
     public async Task<Result<AuthResponse>> RegisterAsync(
@@ -119,11 +120,6 @@ public class AuthService : IAuthService
         RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.RefreshToken))
-        {
-            return Result<AuthResponse>.Failure(AuthErrors.InvalidRefreshToken);
-        }
-
         var tokenHash = RefreshTokenGenerator.Hash(request.RefreshToken);
 
         await using var transaction =
@@ -149,7 +145,7 @@ public class AuthService : IAuthService
 
         var newRefreshToken = RefreshTokenGenerator.Generate();
         var newRefreshTokenExpiresAt = now.AddDays(
-            _jwtOptions.RefreshTokenDays);
+            _jwtSettings.RefreshTokenDays);
 
         session.RefreshTokenHash =
             RefreshTokenGenerator.Hash(newRefreshToken);
@@ -174,11 +170,6 @@ public class AuthService : IAuthService
         RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.RefreshToken))
-        {
-            return Result<bool>.Failure(AuthErrors.InvalidRefreshToken);
-        }
-
         var tokenHash = RefreshTokenGenerator.Hash(request.RefreshToken);
 
         var session = await _dbContext.UserSessions
@@ -209,7 +200,7 @@ public class AuthService : IAuthService
 
         var now = DateTime.UtcNow;
         var refreshTokenExpiresAt = now.AddDays(
-            _jwtOptions.RefreshTokenDays);
+            _jwtSettings.RefreshTokenDays);
 
         var session = new UserSession
         {

@@ -1,10 +1,10 @@
-
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Module.User.Application.Authentication;
-using Module.User.Infrastructure.Authentication;
+using Module.User.Application.Authentication.Services;
+using Module.User.Infrastructure.Authentication.Services;
+using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.Infrastructure.Persistence;
 using UserEntity = Module.User.Domain.Models.User;
 
@@ -32,8 +32,8 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<UserDbContext>()
             .AddDefaultTokenProviders();
 
-        services.Configure<JwtOptions>(
-            configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<JwtSettings>(
+            configuration.GetSection(JwtSettings.SectionName));
 
         services.AddSingleton<JwtTokenGenerator>();
 

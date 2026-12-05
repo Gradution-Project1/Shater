@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Module.User.Application.Authentication;
 using Module.User.Application.Authentication.Contracts;
+using Module.User.Application.Authentication.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
 

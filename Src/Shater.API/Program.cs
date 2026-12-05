@@ -117,7 +117,6 @@ app.UseAuthorization();
 
 // Map endpoints
 app.MapControllers();
-app.MapUserModule();
 
 app.MapGet("/", () => "Shater API is running");
 

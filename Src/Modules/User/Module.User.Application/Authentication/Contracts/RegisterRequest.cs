@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Module.User.Application.DTO;
+namespace Module.User.Application.Authentication.Contracts;
 
-public class RegisterRequestDto
+public sealed class RegisterRequest
 {
     [Required]
     [MaxLength(100)]

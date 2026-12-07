@@ -5,8 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Module.User.Application.Approvals.Abstractions;
 using Module.User.Application.Approvals.Services;
 using Module.User.Application.Authentication.Services;
+using Module.User.Application.Features.ChildProfiles;
 using Module.User.Infrastructure.Approvals.Repositories;
 using Module.User.Infrastructure.Authentication.Services;
+using Module.User.Infrastructure.ChildProfiles.Repositories;
 using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.Infrastructure.Persistence;
 using UserEntity = Module.User.Domain.Models.User;
@@ -43,6 +45,8 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IParentApprovalRepository, ParentApprovalRepository>();
         services.AddScoped<IParentApprovalService, ParentApprovalService>();
+        services.AddScoped<IChildProfileRepository, ChildProfileRepository>();
+        services.AddScoped<IChildProfileService, ChildProfileService>();
 
         return services;
     }

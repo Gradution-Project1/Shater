@@ -1,13 +1,10 @@
+using Module.User.Application.Common.Abstractions;
 using Module.User.Domain.Models;
 
 namespace Module.User.Application.Features.ChildProfiles.Abstractions;
 
-public interface IChildProfileRepository
+public interface IChildProfileRepository : IRepository<ChildProfile>
 {
-    Task<bool> ParentExistsAsync(
-        Guid parentId,
-        CancellationToken cancellationToken = default);
-
     Task<int> CountByParentAsync(
         Guid parentId,
         CancellationToken cancellationToken = default);
@@ -18,13 +15,5 @@ public interface IChildProfileRepository
 
     Task<ChildProfile?> GetByIdAsync(
         Guid childId,
-        CancellationToken cancellationToken = default);
-
-    Task AddAsync(
-        ChildProfile childProfile,
-        CancellationToken cancellationToken = default);
-
-    Task UpdateAsync(
-        ChildProfile childProfile,
         CancellationToken cancellationToken = default);
 }

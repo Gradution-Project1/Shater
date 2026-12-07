@@ -1,3 +1,4 @@
+using Module.User.Application.Common.Abstractions;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
 using Module.User.Application.Features.Approvals.Services;
@@ -12,13 +13,16 @@ public class ChildProfileService : IChildProfileService
     public const int MaxChildrenPerParent = 3;
 
     private readonly IChildProfileRepository _repository;
+    private readonly IUserRepository _userRepository;
     private readonly IParentApprovalService _parentApprovalService;
 
     public ChildProfileService(
         IChildProfileRepository repository,
+        IUserRepository userRepository,
         IParentApprovalService parentApprovalService)
     {
         _repository = repository;
+        _userRepository = userRepository;
         _parentApprovalService = parentApprovalService;
     }
 
@@ -26,7 +30,7 @@ public class ChildProfileService : IChildProfileService
         Guid parentId,
         CancellationToken cancellationToken = default)
     {
-        var parentExists = await _repository.ParentExistsAsync(
+        var parentExists = await _userRepository.ExistsAsync(
             parentId,
             cancellationToken);
 
@@ -93,7 +97,7 @@ public class ChildProfileService : IChildProfileService
                 ChildProfileErrors.InvalidBirthdate);
         }
 
-        var parentExists = await _repository.ParentExistsAsync(
+        var parentExists = await _userRepository.ExistsAsync(
             parentId,
             cancellationToken);
 

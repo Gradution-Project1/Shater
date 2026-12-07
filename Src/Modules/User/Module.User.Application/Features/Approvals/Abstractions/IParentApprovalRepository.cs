@@ -1,13 +1,10 @@
+using Module.User.Application.Common.Abstractions;
 using Module.User.Domain.Models;
 
 namespace Module.User.Application.Features.Approvals.Abstractions;
 
-public interface IParentApprovalRepository
+public interface IParentApprovalRepository : IRepository<ParentApproval>
 {
-    Task<bool> ParentExistsAsync(
-        Guid parentId,
-        CancellationToken cancellationToken = default);
-
     Task<ApprovalContent?> GetActiveContentAsync(
         CancellationToken cancellationToken = default);
 
@@ -22,13 +19,5 @@ public interface IParentApprovalRepository
     Task<bool> HasApprovedAsync(
         Guid parentId,
         Guid contentId,
-        CancellationToken cancellationToken = default);
-
-    Task AddAsync(
-        ParentApproval approval,
-        CancellationToken cancellationToken = default);
-
-    Task UpdateAsync(
-        ParentApproval approval,
         CancellationToken cancellationToken = default);
 }

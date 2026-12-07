@@ -1,3 +1,4 @@
+using Module.User.Application.Common.Abstractions;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
 using Module.User.Application.Features.Approvals.Abstractions;
@@ -13,17 +14,21 @@ public class ParentApprovalService : IParentApprovalService
     private const string RejectedDecision = "rejected";
 
     private readonly IParentApprovalRepository _repository;
+    private readonly IUserRepository _userRepository;
 
-    public ParentApprovalService(IParentApprovalRepository repository)
+    public ParentApprovalService(
+        IParentApprovalRepository repository,
+        IUserRepository userRepository)
     {
         _repository = repository;
+        _userRepository = userRepository;
     }
 
     public async Task<Result<ApprovalContentResponse>> GetContentAsync(
         Guid parentId,
         CancellationToken cancellationToken = default)
     {
-        var parentExists = await _repository.ParentExistsAsync(
+        var parentExists = await _userRepository.ExistsAsync(
             parentId,
             cancellationToken);
 
@@ -61,7 +66,7 @@ public class ParentApprovalService : IParentApprovalService
         string? ipAddress,
         CancellationToken cancellationToken = default)
     {
-        var parentExists = await _repository.ParentExistsAsync(
+        var parentExists = await _userRepository.ExistsAsync(
             parentId,
             cancellationToken);
 

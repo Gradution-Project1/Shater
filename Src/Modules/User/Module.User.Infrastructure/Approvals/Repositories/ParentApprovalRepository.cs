@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Module.User.Application.Approvals.Abstractions;
+using Module.User.Application.Features.Approvals.Abstractions;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
 using Module.User.Infrastructure.Persistence;

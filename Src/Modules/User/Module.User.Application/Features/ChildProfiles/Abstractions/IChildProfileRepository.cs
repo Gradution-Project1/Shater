@@ -1,34 +1,30 @@
 using Module.User.Domain.Models;
 
-namespace Module.User.Application.Approvals.Abstractions;
+namespace Module.User.Application.Features.ChildProfiles.Abstractions;
 
-public interface IParentApprovalRepository
+public interface IChildProfileRepository
 {
     Task<bool> ParentExistsAsync(
         Guid parentId,
         CancellationToken cancellationToken = default);
 
-    Task<ApprovalContent?> GetActiveContentAsync(
-        CancellationToken cancellationToken = default);
-
-    Task<ApprovalContent?> GetActiveContentAsync(
-        Guid contentId,
-        CancellationToken cancellationToken = default);
-
-    Task<ParentApproval?> GetByParentIdAsync(
+    Task<int> CountByParentAsync(
         Guid parentId,
         CancellationToken cancellationToken = default);
 
-    Task<bool> HasApprovedAsync(
+    Task<IReadOnlyList<ChildProfile>> GetByParentIdAsync(
         Guid parentId,
-        Guid contentId,
+        CancellationToken cancellationToken = default);
+
+    Task<ChildProfile?> GetByIdAsync(
+        Guid childId,
         CancellationToken cancellationToken = default);
 
     Task AddAsync(
-        ParentApproval approval,
+        ChildProfile childProfile,
         CancellationToken cancellationToken = default);
 
     Task UpdateAsync(
-        ParentApproval approval,
+        ChildProfile childProfile,
         CancellationToken cancellationToken = default);
 }

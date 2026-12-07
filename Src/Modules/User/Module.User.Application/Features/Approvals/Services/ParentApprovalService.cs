@@ -1,12 +1,11 @@
-using Module.User.Application.Approvals.Abstractions;
-using Module.User.Application.Approvals.Contracts;
-using Module.User.Application.Approvals.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
+using Module.User.Application.Features.Approvals.Abstractions;
+using Module.User.Application.Features.Approvals.Contracts;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
 
-namespace Module.User.Application.Approvals.Services;
+namespace Module.User.Application.Features.Approvals.Services;
 
 public class ParentApprovalService : IParentApprovalService
 {

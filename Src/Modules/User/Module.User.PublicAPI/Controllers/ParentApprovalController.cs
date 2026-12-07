@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Module.User.Application.Approvals.Contracts;
-using Module.User.Application.Approvals.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
+using Module.User.Application.Features.Approvals.Contracts;
+using Module.User.Application.Features.Approvals.Services;
 using Module.User.PublicAPI.Contracts;
 using Module.User.PublicAPI.Extensions;
 

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Module.User.Application.Features.ChildProfiles;
+namespace Module.User.Application.Features.ChildProfiles.Contracts;
 
 public sealed record CreateChildProfileRequest
 {

@@ -1,4 +1,4 @@
-using Module.User.Application.Approvals.Contracts;
+using Module.User.Application.Features.Approvals.Contracts;
 
 namespace Module.User.PublicAPI.Contracts;
 

@@ -1,12 +1,12 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Module.User.Application.Approvals.Contracts;
-using Module.User.Application.Approvals.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
+using Module.User.Application.Features.Approvals.Contracts;
+using Module.User.Application.Features.Approvals.Services;
 using Module.User.PublicAPI.Contracts;
+using Module.User.PublicAPI.Extensions;
 
 namespace Module.User.PublicAPI.Controllers;
 
@@ -27,7 +27,7 @@ public class ParentApprovalController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _parentApprovalService.GetContentAsync(
-            ParentId,
+            User.GetParentId(),
             cancellationToken);
 
         if (result.IsFailure)
@@ -44,7 +44,7 @@ public class ParentApprovalController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _parentApprovalService.SubmitAsync(
-            ParentId,
+            User.GetParentId(),
             request,
             ClientIp,
             cancellationToken);
@@ -60,18 +60,6 @@ public class ParentApprovalController : ControllerBase
             true,
             submission.Message,
             submission.Status));
-    }
-
-    private Guid ParentId
-    {
-        get
-        {
-            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            return Guid.TryParse(value, out var parentId)
-                ? parentId
-                : Guid.Empty;
-        }
     }
 
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();

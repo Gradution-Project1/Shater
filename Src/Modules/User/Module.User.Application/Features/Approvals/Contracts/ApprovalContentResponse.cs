@@ -1,4 +1,4 @@
-namespace Module.User.Application.Approvals.Contracts;
+namespace Module.User.Application.Features.Approvals.Contracts;
 
 public sealed record ApprovalContentResponse(
     string Id,

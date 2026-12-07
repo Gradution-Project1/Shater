@@ -1,7 +1,7 @@
-using Module.User.Application.Approvals.Contracts;
+using Module.User.Application.Features.Approvals.Contracts;
 using Module.User.Application.Common.Results;
 
-namespace Module.User.Application.Approvals.Services;
+namespace Module.User.Application.Features.Approvals.Services;
 
 public interface IParentApprovalService
 {

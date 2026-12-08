@@ -11,7 +11,7 @@ public class UserDbContextFactory : IDesignTimeDbContextFactory<UserDbContext>
     {
         var basePath = Path.GetFullPath(
             Path.Combine(AppContext.BaseDirectory,
-                "../../../../Shater.API"));
+                "Server=(localdb)\\MSSQLLocalDB;Database=ShaterDB;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true"));
 
         var configuration = new ConfigurationBuilder()
             .SetBasePath(basePath)

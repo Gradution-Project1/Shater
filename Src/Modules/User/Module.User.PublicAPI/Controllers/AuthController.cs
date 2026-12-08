@@ -37,4 +37,31 @@ public class AuthController : ControllerBase
             });
         }
     }
+
+    [HttpPost("verify-email")]
+    public async Task<IActionResult> VerifyEmail(
+        [FromBody] VerifyEmailRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var accessToken = await _authService.VerifyEmailAsync(
+                request.Email,
+                request.Otp,
+                cancellationToken);
+
+            return Ok(new
+            {
+                Message = "Email verified successfully.",
+                AccessToken = accessToken
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                Message = ex.Message
+            });
+        }
+    }
 }

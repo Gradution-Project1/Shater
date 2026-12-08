@@ -37,6 +37,10 @@ public static class DependencyInjection
             configuration.GetSection("Jwt"));
 
         services.AddScoped<IAuthService, AuthService>();
+        services.Configure<EmailSettings>(
+    configuration.GetSection("EmailSettings"));
+
+services.AddScoped<IEmailService, EmailService>();
 
         return services;
     }

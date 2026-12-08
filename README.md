@@ -14,8 +14,15 @@ A Flutter parent app that consumes this API lives in a separate repository.
 | Swagger UI | <https://shater.runasp.net/swagger> |
 | Health check | `GET /` → `Shater API is running` |
 
+Endpoint reference for the app team:
+[`docs/api/sprint-1-endpoints.md`](docs/api/sprint-1-endpoints.md) —
+with the committed OpenAPI snapshot and an importable Postman collection.
+
 Deployment details, re-deploy steps and the post-deploy smoke test are documented in
 [`docs/deployment/monsterasp-free-hosting.md`](docs/deployment/monsterasp-free-hosting.md).
+Pushing to `main` deploys automatically through
+[`.github/workflows/deploy-api.yml`](.github/workflows/deploy-api.yml); `develop` never
+deploys.
 
 ## What Sprint 1 covers
 
@@ -91,4 +98,4 @@ The unified schema reference lives in
   freshly registered user cannot log in until the status is set to `Active`.
 - S1-11 encryption baseline: TLS is terminated by the host, but the at-rest/CI checks are
   not implemented.
-- No automated test project yet, and no CI workflow.
+- No automated test project yet; the deploy workflow builds but does not run tests.

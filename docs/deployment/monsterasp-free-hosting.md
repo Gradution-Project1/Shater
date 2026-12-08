@@ -26,6 +26,28 @@ The Sprint 1 backend is deployed and running on the free **MonsterASP.NET** plan
 - The active parental consent content (`ApprovalContents.Id = 11111111-1111-1111-1111-111111111111`,
   version `v1`), seeded manually because it is reference data, not a migration artifact.
 
+## Reference (seed) data on the hosted database
+
+Checked directly against the hosted `db86211` database:
+
+| Table | Content |
+| --- | --- |
+| `user.__EFMigrationsHistory` | `InitialCreate`, `AddParentApprovals`, `RemoveParentalConsent` |
+| `user.ApprovalContents` | exactly 1 active row — `Parental Consent`, version `v1` |
+| `user.Roles` | empty (Sprint 1 has no role-based authorization) |
+| `user.Users` | empty — test accounts are deleted after every smoke run |
+
+So the only seed data is the consent document. It is **not** created by EF migrations; it is
+applied with [`deploy/seed-approval-content.sql`](../../deploy/seed-approval-content.sql),
+which is idempotent (re-running updates the same row and deactivates any other version).
+If you point the API at a fresh database, run the migrations and then that script — otherwise
+`GET /api/parent/approval-content` answers `404` and no parent can give consent, so no child
+profile can be created.
+
+Business roles are deliberately not seeded: parents are ordinary `Users` rows, and the
+`parentId` used by the approval and child endpoints comes from the JWT `sub` claim.
+
+
 ## Prerequisites
 
 - .NET 10 SDK
@@ -76,20 +98,24 @@ The Sprint 1 backend is deployed and running on the free **MonsterASP.NET** plan
 ```powershell
 # 1. publish
 dotnet publish Src\Shater.API -c Release -o out\publish --nologo
+
+# 2. upload (takes the site offline, uploads, brings it back)
+./deploy/upload.ps1 -SourcePath out\publish `
+  -FtpServer site115737.siteasp.net -FtpUser site115737 -FtpPassword '<password>'
 ```
 
-Then upload every file from `out\publish` into the site's `wwwroot` folder over FTPS.
+`deploy/upload.ps1` is the same script CI runs, and it encodes the rules that matter:
 
-**A running .NET app locks its own DLLs**, so overwriting them fails with
-`550 … file in use`. Take the site offline first:
-
-1. Upload `app_offline.htm` into `wwwroot` and wait until `/` no longer answers with
+1. Upload `app_offline.htm` into `wwwroot` and wait until `/` stops answering with
    `Shater API is running`.
-2. Upload all files except `web.config`.
+2. Upload every file **except** `web.config`.
 3. Upload `web.config` last, then delete `app_offline.htm`.
-4. Poll `/` until it returns `Shater API is running` again.
+4. Poll `/` until it answers `Shater API is running` again.
 
-Minimal `curl` example for a single file:
+**A running .NET app locks its own DLLs**, so skipping step 1 fails with
+`550 … file in use`.
+
+Minimal `curl` equivalent for a single file:
 
 ```powershell
 curl.exe -sS --ssl-reqd --insecure --ftp-create-dirs `
@@ -103,6 +129,49 @@ Delete with a pre-transfer quote:
 curl.exe -sS --ssl-reqd --insecure --user "<login>:<password>" `
   -Q "DELE /wwwroot/app_offline.htm" "ftp://<ftp server>/"
 ```
+
+## Continuous deployment (GitHub Actions)
+
+Nothing deploys until it is pushed to **`main`**. The workflow
+[`.github/workflows/deploy-api.yml`](../../.github/workflows/deploy-api.yml) runs on every
+push to `main` (or manually from the Actions tab) and:
+
+1. restores, builds in `Release` and publishes the API;
+2. generates `appsettings.Production.json` **inside the runner** from repository secrets;
+3. calls `deploy/upload.ps1`, which stops the site, uploads over FTPS and restarts it.
+
+`develop` is the integration branch and never deploys, so unfinished work cannot break the
+live demo. To ship: merge `develop` → `main` (or run the workflow manually from `main`).
+
+Required repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `FTP_SERVER` | `site115737.siteasp.net` |
+| `FTP_USERNAME` | `site115737` |
+| `FTP_PASSWORD` | FTP password from **Websites → Deploy** |
+| `DB_CONNECTION_STRING` | hosted SQL Server connection string |
+| `JWT_SECRET_KEY` | 64-byte random value, base64 encoded |
+
+Set them from the CLI (or **Settings → Secrets and variables → Actions**):
+
+```powershell
+gh secret set FTP_SERVER --body 'site115737.siteasp.net'
+gh secret set FTP_USERNAME --body 'site115737'
+gh secret set FTP_PASSWORD --body '<ftp password>'
+gh secret set DB_CONNECTION_STRING --body '<connection string>'
+gh secret set JWT_SECRET_KEY --body '<base64 secret>'
+```
+
+Notes:
+
+- Changing `JWT_SECRET_KEY` invalidates every existing access/refresh token; users simply
+  log in again.
+- The hosted database is **not** touched by the workflow. Migrations and seed data are
+  applied from a developer machine on purpose (see below).
+- If a deploy fails halfway, the site may stay offline. Re-run the workflow or delete
+  `app_offline.htm` from the FTP root to restore the previous build.
+
 
 ## Production configuration notes
 

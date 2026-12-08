@@ -2,6 +2,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Module.User.Infrastructure.Authentication.Settings;
@@ -65,6 +66,17 @@ builder.Services.Configure<AuthenticationOptions>(options =>
 
 builder.Services.AddAuthorization();
 
+// Honour the scheme and client IP forwarded by the IIS reverse proxy
+// (required for HTTPS detection and for audit fields such as the approval IP).
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 // Configure Swagger
 builder.Services.AddEndpointsApiExplorer();
 
@@ -104,12 +116,13 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-// Enable Swagger in Development
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+// Must run before anything that inspects the request scheme or client IP.
+app.UseForwardedHeaders();
+
+// Swagger is enabled in every environment so the deployed API can be explored
+// during the course demo (the public URL is documented in docs/deployment).
+app.UseSwagger();
+app.UseSwaggerUI();
 
 // Authentication and Authorization
 app.UseAuthentication();

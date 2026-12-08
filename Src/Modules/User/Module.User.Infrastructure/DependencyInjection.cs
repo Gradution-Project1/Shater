@@ -11,6 +11,7 @@ using Module.User.Application.Features.ChildProfiles.Services;
 using Module.User.Infrastructure.Approvals.Repositories;
 using Module.User.Infrastructure.Authentication.Services;
 using Module.User.Infrastructure.ChildProfiles.Repositories;
+using Module.User.Infrastructure.Common;
 using Module.User.Infrastructure.Users.Repositories;
 using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.Infrastructure.Persistence;
@@ -46,6 +47,7 @@ public static class DependencyInjection
         services.AddSingleton<JwtTokenGenerator>();
 
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IParentApprovalRepository, ParentApprovalRepository>();
         services.AddScoped<IParentApprovalService, ParentApprovalService>();

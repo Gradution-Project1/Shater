@@ -3,11 +3,10 @@ namespace Module.User.Application.Common.Abstractions;
 public interface IRepository<TEntity>
     where TEntity : class
 {
-    Task AddAsync(
-        TEntity entity,
-        CancellationToken cancellationToken = default);
+    void Add(TEntity entity);
 
-    Task UpdateAsync(
-        TEntity entity,
+    void Update(TEntity entity);
+
+    Task<int> SaveChangesAsync(
         CancellationToken cancellationToken = default);
 }

@@ -4,33 +4,31 @@ using Module.User.Infrastructure.Persistence;
 
 namespace Module.User.Infrastructure.Common;
 
-public abstract class EfRepository<TEntity> : IRepository<TEntity>
+public class EfRepository<TEntity> : IRepository<TEntity>
     where TEntity : class
 {
     protected readonly UserDbContext DbContext;
 
-    protected EfRepository(UserDbContext dbContext)
+    public EfRepository(UserDbContext dbContext)
     {
         DbContext = dbContext;
     }
 
     protected DbSet<TEntity> Set => DbContext.Set<TEntity>();
 
-    public async Task AddAsync(
-        TEntity entity,
-        CancellationToken cancellationToken = default)
+    public void Add(TEntity entity)
     {
         Set.Add(entity);
-
-        await DbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task UpdateAsync(
-        TEntity entity,
-        CancellationToken cancellationToken = default)
+    public void Update(TEntity entity)
     {
         Set.Update(entity);
+    }
 
-        await DbContext.SaveChangesAsync(cancellationToken);
+    public Task<int> SaveChangesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return DbContext.SaveChangesAsync(cancellationToken);
     }
 }

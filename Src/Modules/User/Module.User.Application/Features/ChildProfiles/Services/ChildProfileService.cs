@@ -136,7 +136,9 @@ public class ChildProfileService : IChildProfileService
             DobYearMonth = new DateOnly(birthdate.Year, birthdate.Month, 1)
         };
 
-        await _repository.AddAsync(childProfile, cancellationToken);
+        _repository.Add(childProfile);
+
+        await _repository.SaveChangesAsync(cancellationToken);
 
         return Result<ChildProfileResponse>.Success(ToResponse(childProfile));
     }
@@ -197,7 +199,9 @@ public class ChildProfileService : IChildProfileService
                 ChildProfileErrors.NoChanges);
         }
 
-        await _repository.UpdateAsync(childProfile, cancellationToken);
+        _repository.Update(childProfile);
+
+        await _repository.SaveChangesAsync(cancellationToken);
 
         return Result<ChildProfileResponse>.Success(ToResponse(childProfile));
     }

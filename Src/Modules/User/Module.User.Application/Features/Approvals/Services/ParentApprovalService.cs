@@ -113,14 +113,16 @@ public class ParentApprovalService : IParentApprovalService
 
             ApplyDecision(approval, content, decision, ipAddress);
 
-            await _repository.AddAsync(approval, cancellationToken);
+            _repository.Add(approval);
         }
         else
         {
             ApplyDecision(approval, content, decision, ipAddress);
 
-            await _repository.UpdateAsync(approval, cancellationToken);
+            _repository.Update(approval);
         }
+
+        await _repository.SaveChangesAsync(cancellationToken);
 
         var message = decision == ApprovalDecision.approved
             ? "Parent approval submitted successfully"

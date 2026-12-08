@@ -20,9 +20,9 @@ with the committed OpenAPI snapshot and an importable Postman collection.
 
 Deployment details, re-deploy steps and the post-deploy smoke test are documented in
 [`docs/deployment/monsterasp-free-hosting.md`](docs/deployment/monsterasp-free-hosting.md).
-Pushing to `main` deploys automatically through
-[`.github/workflows/deploy-api.yml`](.github/workflows/deploy-api.yml); `develop` never
-deploys.
+Every push to `develop` deploys automatically through
+[`.github/workflows/deploy-api.yml`](.github/workflows/deploy-api.yml), so the hosted site
+tracks the integration branch; `main` is the end-of-sprint release snapshot.
 
 ## What Sprint 1 covers
 

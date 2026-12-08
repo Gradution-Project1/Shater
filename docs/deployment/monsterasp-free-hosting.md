@@ -132,16 +132,31 @@ curl.exe -sS --ssl-reqd --insecure --user "<login>:<password>" `
 
 ## Continuous deployment (GitHub Actions)
 
-Nothing deploys until it is pushed to **`main`**. The workflow
-[`.github/workflows/deploy-api.yml`](../../.github/workflows/deploy-api.yml) runs on every
-push to `main` (or manually from the Actions tab) and:
+Every push to **`develop`** deploys to `shater.runasp.net`, so the hosted site always tracks
+the integration branch and the team can demo unfinished-but-working slices.
+The workflow [`deploy-api.yml`](../../.github/workflows/deploy-api.yml) runs on
+push to `develop` (or manually from the Actions tab) and:
 
 1. restores, builds in `Release` and publishes the API;
 2. generates `appsettings.Production.json` **inside the runner** from repository secrets;
 3. calls `deploy/upload.ps1`, which stops the site, uploads over FTPS and restarts it.
 
-`develop` is the integration branch and never deploys, so unfinished work cannot break the
-live demo. To ship: merge `develop` → `main` (or run the workflow manually from `main`).
+`main` is the release snapshot at the end of a sprint: nothing deploys from it, so promoting
+`develop` → `main` is purely a history/acceptance step and does not touch the server.
+
+What this means in practice:
+
+- A merge into `develop` (through a PR) is a deployment. A failing **build** stops the
+  workflow before anything is uploaded, so the live site keeps the previous build.
+- Code that compiles but is logically broken **will** reach the demo site. Keep `develop`
+  green, and add tests to the workflow once a test project exists.
+- Concurrent merges are serialised by the `deploy-api` concurrency group; each deploy runs
+  to completion instead of racing.
+- The upload is a full overwrite of the publish folder (≈70 files), not an incremental sync:
+  the server has no git checkout, it only receives binaries. That is why the site is taken
+  offline for the ~30–60 s the transfer needs.
+- Manual deploys are possible at any time: **Actions → Deploy API → Run workflow**
+  (with the branch selector set to `develop`).
 
 Required repository secrets:
 

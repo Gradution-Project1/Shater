@@ -50,33 +50,63 @@ if (-not (Test-Path $SourcePath)) {
 $SourcePath = (Resolve-Path $SourcePath).Path
 $ftpBase = "ftp://$FtpServer"
 
-function Invoke-Curl {
-    param([string[]]$Arguments, [string]$What)
+function Upload-File {
+    param(
+        [string]$FullPath,
+        [string]$RelativePath,
+        [int]$Attempts = 3
+    )
 
-    & curl.exe @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "FTP $What failed (curl exit $LASTEXITCODE)."
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        & curl.exe -sS --ssl-reqd --insecure --ftp-create-dirs `
+            --max-time 180 `
+            --user "${FtpUser}:${FtpPassword}" `
+            --upload-file $FullPath `
+            "$ftpBase$RemoteRoot/$RelativePath"
+
+        if ($LASTEXITCODE -eq 0) {
+            return
+        }
+
+        $exitCode = $LASTEXITCODE
+
+        # A flaky FTPS server occasionally drops the connection mid-transfer
+        # (curl exit 56). Retrying the single file usually succeeds.
+        if ($attempt -lt $Attempts) {
+            Write-Warning "FTP upload of $RelativePath failed (curl exit $exitCode); retrying ($attempt/$Attempts)..."
+            Start-Sleep -Seconds (2 * $attempt)
+            continue
+        }
+
+        throw "FTP upload of $RelativePath failed after $Attempts attempts (curl exit $exitCode)."
     }
 }
 
-function Upload-File {
-    param([string]$FullPath, [string]$RelativePath)
-
-    Invoke-Curl -What "upload of $RelativePath" -Arguments @(
-        '-sS', '--ssl-reqd', '--insecure', '--ftp-create-dirs',
-        '--max-time', '180',
-        '--user', "${FtpUser}:${FtpPassword}",
-        '--upload-file', $FullPath,
-        "$ftpBase$RemoteRoot/$RelativePath"
-    )
-}
-
 function Remove-RemoteFile {
-    param([string]$RelativePath)
+    param(
+        [string]$RelativePath,
+        [int]$Attempts = 3
+    )
 
-    & curl.exe -sS --ssl-reqd --insecure --max-time 60 `
-        --user "${FtpUser}:${FtpPassword}" `
-        -Q "DELE $RemoteRoot/$RelativePath" "$ftpBase/" 2>&1 | Out-Null
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        & curl.exe -sS --ssl-reqd --insecure --max-time 60 `
+            --user "${FtpUser}:${FtpPassword}" `
+            -Q "DELE $RemoteRoot/$RelativePath" "$ftpBase/" 2>&1 | Out-Null
+
+        if ($LASTEXITCODE -eq 0) {
+            return
+        }
+
+        $exitCode = $LASTEXITCODE
+
+        if ($attempt -lt $Attempts) {
+            Write-Warning "FTP delete of $RelativePath failed (curl exit $exitCode); retrying ($attempt/$Attempts)..."
+            Start-Sleep -Seconds (2 * $attempt)
+            continue
+        }
+
+        throw "FTP delete of $RelativePath failed after $Attempts attempts (curl exit $exitCode)."
+    }
 }
 
 function Get-SiteBody {
@@ -110,48 +140,54 @@ $offlineFile = Join-Path $env:TEMP 'shater-app_offline.htm'
 '<html><body><h1>Deploying a new version...</h1></body></html>' |
     Set-Content $offlineFile -Encoding ascii
 
-Upload-File -FullPath $offlineFile -RelativePath 'app_offline.htm'
-Write-Host 'app_offline.htm uploaded'
+try {
+    Upload-File -FullPath $offlineFile -RelativePath 'app_offline.htm'
+    Write-Host 'app_offline.htm uploaded'
 
-Wait-For -TimeoutSeconds $OfflineTimeoutSeconds -FailureMessage @'
+    Wait-For -TimeoutSeconds $OfflineTimeoutSeconds -FailureMessage @'
 The site never went offline. Either app_offline.htm is not landing in the application root
 or the site URL is wrong. Uploads would hit locked files, so the deploy was aborted.
 '@ -Condition {
-    (Get-SiteBody) -notmatch [regex]::Escape($HealthText)
-} | Out-Null
+        (Get-SiteBody) -notmatch [regex]::Escape($HealthText)
+    } | Out-Null
 
-Write-Host 'site is offline'
+    Write-Host 'site is offline'
 
-# ---------------------------------------------------------------------------
-# 2. Upload everything but web.config.
-# ---------------------------------------------------------------------------
-$files = Get-ChildItem $SourcePath -Recurse -File | Where-Object { $_.Name -ne 'web.config' }
-$index = 0
+    # -----------------------------------------------------------------------
+    # 2. Upload everything but web.config.
+    # -----------------------------------------------------------------------
+    $files = Get-ChildItem $SourcePath -Recurse -File | Where-Object { $_.Name -ne 'web.config' }
+    $index = 0
 
-foreach ($file in $files) {
-    $index++
-    $relative = $file.FullName.Substring($SourcePath.Length + 1).Replace('\', '/')
-    Upload-File -FullPath $file.FullName -RelativePath $relative
+    foreach ($file in $files) {
+        $index++
+        $relative = $file.FullName.Substring($SourcePath.Length + 1).Replace('\', '/')
+        Upload-File -FullPath $file.FullName -RelativePath $relative
 
-    if ($index % 20 -eq 0 -or $index -eq $files.Count) {
-        Write-Host "uploaded $index/$($files.Count)"
+        if ($index % 20 -eq 0 -or $index -eq $files.Count) {
+            Write-Host "uploaded $index/$($files.Count)"
+        }
+    }
+
+    # -----------------------------------------------------------------------
+    # 3. web.config last, so IIS only switches to the new binaries once they exist.
+    # -----------------------------------------------------------------------
+    $webConfig = Join-Path $SourcePath 'web.config'
+    if (Test-Path $webConfig) {
+        Upload-File -FullPath $webConfig -RelativePath 'web.config'
+        Write-Host 'web.config uploaded'
     }
 }
-
-# ---------------------------------------------------------------------------
-# 3. web.config last, so IIS only switches to the new binaries once they exist.
-# ---------------------------------------------------------------------------
-$webConfig = Join-Path $SourcePath 'web.config'
-if (Test-Path $webConfig) {
-    Upload-File -FullPath $webConfig -RelativePath 'web.config'
-    Write-Host 'web.config uploaded'
+finally {
+    # Never leave the site stuck on app_offline.htm, even when a transfer fails.
+    try {
+        Remove-RemoteFile -RelativePath 'app_offline.htm'
+        Write-Host 'app_offline.htm removed'
+    }
+    catch {
+        Write-Warning "Could not remove app_offline.htm: $($_.Exception.Message)"
+    }
 }
-
-# ---------------------------------------------------------------------------
-# 4. Bring the site back and verify it.
-# ---------------------------------------------------------------------------
-Remove-RemoteFile -RelativePath 'app_offline.htm'
-Write-Host 'app_offline.htm removed'
 
 Wait-For -TimeoutSeconds $OnlineTimeoutSeconds -FailureMessage @'
 The site did not come back after the upload. Check the application logs / Event Viewer

@@ -66,6 +66,30 @@ builder.Services.Configure<AuthenticationOptions>(options =>
 
 builder.Services.AddAuthorization();
 
+// CORS for browser-based clients (Flutter Web / React). The mobile app does
+// not need it, but enabling it keeps the API usable from any frontend origin.
+// Set Cors:AllowedOrigins to restrict access later; an empty list allows all.
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? Array.Empty<string>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+    {
+        if (allowedOrigins.Length == 0)
+        {
+            policy.AllowAnyOrigin();
+        }
+        else
+        {
+            policy.WithOrigins(allowedOrigins);
+        }
+
+        policy.AllowAnyHeader().AllowAnyMethod();
+    });
+});
+
 // Honour the scheme and client IP forwarded by the IIS reverse proxy
 // (required for HTTPS detection and for audit fields such as the approval IP).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -123,6 +147,9 @@ app.UseForwardedHeaders();
 // during the course demo (the public URL is documented in docs/deployment).
 app.UseSwagger();
 app.UseSwaggerUI();
+
+// Allow browser clients (Flutter Web / React) to call the API.
+app.UseCors("Frontend");
 
 // Authentication and Authorization
 app.UseAuthentication();

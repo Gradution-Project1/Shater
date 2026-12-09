@@ -1,0 +1,15 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Module.User.Application.Authentication.Contracts;
+
+public sealed record VerifyEmailRequest
+{
+    [Required]
+    [EmailAddress]
+    [MaxLength(255)]
+    public string Email { get; init; } = string.Empty;
+
+    [Required]
+    [StringLength(6, MinimumLength = 6)]
+    public string Otp { get; init; } = string.Empty;
+}

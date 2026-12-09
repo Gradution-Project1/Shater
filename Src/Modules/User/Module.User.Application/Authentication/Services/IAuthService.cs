@@ -5,8 +5,12 @@ namespace Module.User.Application.Authentication.Services;
 
 public interface IAuthService
 {
-    Task<Result<AuthResponse>> RegisterAsync(
+    Task<Result<RegisterResponse>> RegisterAsync(
         RegisterRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<AuthResponse>> VerifyEmailAsync(
+        VerifyEmailRequest request,
         string? deviceInfo,
         string? ipAddress,
         CancellationToken cancellationToken = default);

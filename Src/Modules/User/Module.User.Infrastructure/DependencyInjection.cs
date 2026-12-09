@@ -10,11 +10,13 @@ using Module.User.Application.Features.ChildProfiles.Abstractions;
 using Module.User.Application.Features.ChildProfiles.Services;
 using Module.User.Infrastructure.Approvals.Repositories;
 using Module.User.Infrastructure.Authentication.Services;
+using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.Infrastructure.ChildProfiles.Repositories;
 using Module.User.Infrastructure.Common;
-using Module.User.Infrastructure.Users.Repositories;
-using Module.User.Infrastructure.Authentication.Settings;
+using Module.User.Infrastructure.Email.Services;
+using Module.User.Infrastructure.Email.Settings;
 using Module.User.Infrastructure.Persistence;
+using Module.User.Infrastructure.Users.Repositories;
 using UserEntity = Module.User.Domain.Models.User;
 
 namespace Module.User.Infrastructure;
@@ -44,7 +46,11 @@ public static class DependencyInjection
         services.Configure<JwtSettings>(
             configuration.GetSection(JwtSettings.SectionName));
 
+        services.Configure<EmailSettings>(
+            configuration.GetSection(EmailSettings.SectionName));
+
         services.AddSingleton<JwtTokenGenerator>();
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
 
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));

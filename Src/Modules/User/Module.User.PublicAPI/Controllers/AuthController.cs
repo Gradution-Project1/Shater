@@ -25,6 +25,23 @@ public class AuthController : ControllerBase
     {
         var result = await _authService.RegisterAsync(
             request,
+            cancellationToken);
+
+        if (result.IsFailure)
+            return ToErrorResult(result.Error);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            result.Value);
+    }
+
+    [HttpPost("verify-email")]
+    public async Task<IActionResult> VerifyEmail(
+        [FromBody] VerifyEmailRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.VerifyEmailAsync(
+            request,
             UserAgent,
             ClientIp,
             cancellationToken);
@@ -77,7 +94,7 @@ public class AuthController : ControllerBase
 
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
-    private IActionResult ToActionResult(Result<AuthResponse> result)
+    private IActionResult ToActionResult<T>(Result<T> result)
     {
         return result.IsFailure
             ? ToErrorResult(result.Error)
@@ -89,8 +106,12 @@ public class AuthController : ControllerBase
         var statusCode = error.Code switch
         {
             AuthErrors.DuplicateEmailCode => StatusCodes.Status409Conflict,
+            AuthErrors.AlreadyVerifiedCode => StatusCodes.Status409Conflict,
             AuthErrors.InvalidCredentialsCode => StatusCodes.Status401Unauthorized,
             AuthErrors.InvalidRefreshTokenCode => StatusCodes.Status401Unauthorized,
+            AuthErrors.EmailNotVerifiedCode => StatusCodes.Status403Forbidden,
+            AuthErrors.InvalidVerificationCodeCode => StatusCodes.Status400BadRequest,
+            AuthErrors.ExpiredVerificationCodeCode => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status400BadRequest
         };
 

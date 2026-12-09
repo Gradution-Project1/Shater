@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -17,7 +16,6 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        
         services.AddDbContext<UserDbContext>(options =>
             options.UseSqlServer(
                 configuration.GetConnectionString("DefaultConnection"),
@@ -32,15 +30,15 @@ public static class DependencyInjection
         .AddEntityFrameworkStores<UserDbContext>()
         .AddDefaultTokenProviders();
 
-        
         services.Configure<JwtSettings>(
             configuration.GetSection("Jwt"));
 
         services.AddScoped<IAuthService, AuthService>();
-        services.Configure<EmailSettings>(
-    configuration.GetSection("EmailSettings"));
 
-services.AddScoped<IEmailService, EmailService>();
+        services.Configure<EmailSettings>(
+            configuration.GetSection("EmailSettings"));
+
+        services.AddScoped<IEmailService, EmailService>();
 
         return services;
     }

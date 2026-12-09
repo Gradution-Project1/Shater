@@ -1,0 +1,88 @@
+name: Deploy API
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - 'Src/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy-api.yml'
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  PUBLISH_PATH: ${{ github.workspace }}\out\publish
+
+jobs:
+  build-and-deploy:
+    name: Build, publish and deploy
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore Shater.slnx
+
+      - name: Build
+        run: dotnet build Shater.slnx -c Release --no-restore
+
+      - name: Publish
+        run: dotnet publish Src\Shater.API\Shater.API.csproj -c Release --no-build -o "$env:PUBLISH_PATH"
+
+      - name: Write production settings
+        shell: pwsh
+        env:
+          DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
+          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+        run: |
+          if (-not $env:DB_CONNECTION_STRING -or -not $env:JWT_SECRET_KEY) {
+            throw 'DB_CONNECTION_STRING and JWT_SECRET_KEY repository secrets are required.'
+          }
+
+          $config = [ordered]@{
+            ConnectionStrings = [ordered]@{
+              DefaultConnection = $env:DB_CONNECTION_STRING
+            }
+            Jwt = [ordered]@{
+              SecretKey = $env:JWT_SECRET_KEY
+            }
+            Logging = [ordered]@{
+              LogLevel = [ordered]@{
+                Default = 'Information'
+                'Microsoft.AspNetCore' = 'Warning'
+                'Microsoft.EntityFrameworkCore.Database.Command' = 'Warning'
+              }
+            }
+          }
+
+          $target = Join-Path $env:PUBLISH_PATH 'appsettings.Production.json'
+          $config | ConvertTo-Json -Depth 6 | Set-Content -Path $target -Encoding utf8
+          Write-Host "wrote $target"
+
+      - name: Deploy over FTPS
+        shell: pwsh
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if (-not $env:FTP_SERVER -or -not $env:FTP_USERNAME -or -not $env:FTP_PASSWORD) {
+            throw 'FTP_SERVER, FTP_USERNAME and FTP_PASSWORD repository secrets are required.'
+          }
+
+          ./deploy/upload.ps1 `
+            -SourcePath $env:PUBLISH_PATH `
+            -FtpServer $env:FTP_SERVER `
+            -FtpUser $env:FTP_USERNAME `
+            -FtpPassword $env:FTP_PASSWORD

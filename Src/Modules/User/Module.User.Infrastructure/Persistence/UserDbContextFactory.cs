@@ -9,20 +9,24 @@ public class UserDbContextFactory : IDesignTimeDbContextFactory<UserDbContext>
 {
     public UserDbContext CreateDbContext(string[] args)
     {
-        var basePath = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory,
-                "Server=(localdb)\\MSSQLLocalDB;Database=ShaterDB;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true"));
+        var basePath = Directory.GetCurrentDirectory();
 
         var configuration = new ConfigurationBuilder()
             .SetBasePath(basePath)
-            .AddJsonFile("appsettings.json")
+            .AddJsonFile("appsettings.json", optional: true)
             .AddJsonFile("appsettings.Development.json", optional: true)
+            .AddEnvironmentVariables()
             .Build();
 
         var connectionString =
-            configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException(
-                "DefaultConnection is missing.");
+            Environment.GetEnvironmentVariable("SHATER_CONNECTION_STRING")
+            ?? configuration.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Connection string is missing. Configure SHATER_CONNECTION_STRING or DefaultConnection.");
+        }
 
         var options = new DbContextOptionsBuilder<UserDbContext>()
             .UseSqlServer(connectionString, sql =>

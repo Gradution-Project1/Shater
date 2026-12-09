@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -30,11 +31,27 @@ public static class DependencyInjection
         .AddEntityFrameworkStores<UserDbContext>()
         .AddDefaultTokenProviders();
 
+        // Existing teammate authentication settings
         services.Configure<JwtSettings>(
             configuration.GetSection("Jwt"));
 
         services.AddScoped<IAuthService, AuthService>();
 
+        // Your authentication settings
+        services.Configure<Module.User.Infrastructure.Authentication.Settings.JwtSettings>(
+            configuration.GetSection("Jwt"));
+
+        services.Configure<Module.User.Infrastructure.Authentication.Settings.PasswordResetSettings>(
+            configuration.GetSection("PasswordReset"));
+
+        services.AddScoped<
+            Module.User.Infrastructure.Authentication.Services.JwtTokenGenerator>();
+
+        services.AddScoped<
+            Module.User.Application.Authentication.Services.IAuthService,
+            Module.User.Infrastructure.Authentication.Services.AuthService>();
+
+        // Email service
         services.Configure<EmailSettings>(
             configuration.GetSection("EmailSettings"));
 

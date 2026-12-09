@@ -10,8 +10,4 @@
     <ProjectReference Include="..\Module.User.Infrastructure\Module.User.Infrastructure.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
-
 </Project>

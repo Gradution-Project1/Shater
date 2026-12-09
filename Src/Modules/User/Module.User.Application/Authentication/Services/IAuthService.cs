@@ -24,4 +24,18 @@ public interface IAuthService
     Task<Result<bool>> LogoutAsync(
         RefreshTokenRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<Result<bool>> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<bool>> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<bool>> ResendPasswordResetAsync(
+        ResendPasswordResetRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default);
 }

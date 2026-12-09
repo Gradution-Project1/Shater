@@ -5,28 +5,36 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Module.User.Infrastructure.Authentication.Settings;
 using Module.User.PublicAPI;
 using Module.User.PublicAPI.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Register Controllers
 builder.Services
     .AddControllers()
     .AddApplicationPart(typeof(AuthController).Assembly);
 
+// Register User Module
 builder.Services.AddUserModule(builder.Configuration);
 
-var jwtSettings = builder.Configuration.GetSection("Jwt");
+// Read JWT settings
+var jwtSection = builder.Configuration.GetSection(JwtSettings.SectionName);
 
-var issuer = jwtSettings["Issuer"]
-    ?? throw new InvalidOperationException("JWT Issuer is missing.");
+var issuer = jwtSection["Issuer"];
+var audience = jwtSection["Audience"];
+var secretKey = jwtSection["SecretKey"];
 
-var audience = jwtSettings["Audience"]
-    ?? throw new InvalidOperationException("JWT Audience is missing.");
+if (string.IsNullOrWhiteSpace(issuer) ||
+    string.IsNullOrWhiteSpace(audience) ||
+    string.IsNullOrWhiteSpace(secretKey))
+{
+    throw new InvalidOperationException(
+        "JWT configuration is missing. Check appsettings.json and User Secrets.");
+}
 
-var secretKey = jwtSettings["SecretKey"]
-    ?? throw new InvalidOperationException("JWT SecretKey is missing.");
-
+// Configure JWT Authentication
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -44,10 +52,11 @@ builder.Services
             ValidAudience = audience,
 
             ValidateLifetime = true,
-            ClockSkew = TimeSpan.Zero
+            ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
 
+// Ensure JWT Bearer is the default authentication scheme
 builder.Services.Configure<AuthenticationOptions>(options =>
 {
     options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -57,16 +66,18 @@ builder.Services.Configure<AuthenticationOptions>(options =>
 
 builder.Services.AddAuthorization();
 
+// Honour the scheme and client IP forwarded by the IIS reverse proxy
+// (required for HTTPS detection and for audit fields such as the approval IP).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders =
-        ForwardedHeaders.XForwardedFor |
-        ForwardedHeaders.XForwardedProto;
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
 
+// Configure Swagger
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -105,14 +116,19 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Must run before anything that inspects the request scheme or client IP.
 app.UseForwardedHeaders();
 
+// Swagger is enabled in every environment so the deployed API can be explored
+// during the course demo (the public URL is documented in docs/deployment).
 app.UseSwagger();
 app.UseSwaggerUI();
 
+// Authentication and Authorization
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Map endpoints
 app.MapControllers();
 
 app.MapGet("/", () => "Shater API is running");

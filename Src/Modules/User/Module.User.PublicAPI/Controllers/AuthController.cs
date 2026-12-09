@@ -1,9 +1,7 @@
-using Microsoft.AspNetCore.Http;
+
 using Microsoft.AspNetCore.Mvc;
-using Module.User.Application.Authentication.Contracts;
-using Module.User.Application.Authentication.Services;
-using Module.User.Application.Common.Errors;
-using Module.User.Application.Common.Results;
+using Module.User.Application.DTO;
+using Module.User.Application.Interfaces.Services;
 
 namespace Module.User.PublicAPI.Controllers;
 
@@ -20,83 +18,50 @@ public class AuthController : ControllerBase
 
     [HttpPost("register")]
     public async Task<IActionResult> Register(
-        [FromBody] RegisterRequest request,
+        [FromBody] RegisterRequestDto request,
         CancellationToken cancellationToken)
     {
-        var result = await _authService.RegisterAsync(
-            request,
-            UserAgent,
-            ClientIp,
-            cancellationToken);
-
-        return ToActionResult(result);
-    }
-
-    [HttpPost("login")]
-    public async Task<IActionResult> Login(
-        [FromBody] LoginRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _authService.LoginAsync(
-            request,
-            UserAgent,
-            ClientIp,
-            cancellationToken);
-
-        return ToActionResult(result);
-    }
-
-    [HttpPost("refresh")]
-    public async Task<IActionResult> Refresh(
-        [FromBody] RefreshTokenRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _authService.RefreshAsync(
-            request,
-            cancellationToken);
-
-        return ToActionResult(result);
-    }
-
-    [HttpPost("logout")]
-    public async Task<IActionResult> Logout(
-        [FromBody] RefreshTokenRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _authService.LogoutAsync(
-            request,
-            cancellationToken);
-
-        if (result.IsFailure)
-            return ToErrorResult(result.Error);
-
-        return NoContent();
-    }
-
-    private string? UserAgent => Request.Headers["User-Agent"].ToString();
-
-    private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
-
-    private IActionResult ToActionResult(Result<AuthResponse> result)
-    {
-        return result.IsFailure
-            ? ToErrorResult(result.Error)
-            : Ok(result.Value);
-    }
-
-    private IActionResult ToErrorResult(Error error)
-    {
-        var statusCode = error.Code switch
+        try
         {
-            AuthErrors.DuplicateEmailCode => StatusCodes.Status409Conflict,
-            AuthErrors.InvalidCredentialsCode => StatusCodes.Status401Unauthorized,
-            AuthErrors.InvalidRefreshTokenCode => StatusCodes.Status401Unauthorized,
-            _ => StatusCodes.Status400BadRequest
-        };
+            var response = await _authService.RegisterAsync(
+                request,
+                cancellationToken);
 
-        return Problem(
-            statusCode: statusCode,
-            title: error.Code,
-            detail: error.Description);
+            return Ok(response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                Message = ex.Message
+            });
+        }
+    }
+
+    [HttpPost("verify-email")]
+    public async Task<IActionResult> VerifyEmail(
+        [FromBody] VerifyEmailRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var accessToken = await _authService.VerifyEmailAsync(
+                request.Email,
+                request.Otp,
+                cancellationToken);
+
+            return Ok(new
+            {
+                Message = "Email verified successfully.",
+                AccessToken = accessToken
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                Message = ex.Message
+            });
+        }
     }
 }

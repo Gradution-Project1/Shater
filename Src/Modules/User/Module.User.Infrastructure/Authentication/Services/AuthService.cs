@@ -7,12 +7,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Module.User.Application.Authentication.Contracts;
 using Module.User.Application.Authentication.Services;
+using Module.User.Application.Common.Abstractions;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
-using IEmailService = Module.User.Application.Interfaces.Services.IEmailService;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
 using Module.User.Infrastructure.Authentication.Settings;
+using Module.User.Infrastructure.Email.Settings;
 using Module.User.Infrastructure.Persistence;
 using UserEntity = Module.User.Domain.Models.User;
 
@@ -25,7 +26,8 @@ public class AuthService : IAuthService
     private readonly JwtTokenGenerator _jwtTokenGenerator;
     private readonly JwtSettings _jwtSettings;
     private readonly PasswordResetSettings _passwordResetSettings;
-    private readonly IEmailService _emailService;
+    private readonly IEmailSender _emailSender;
+    private readonly EmailSettings _emailSettings;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
@@ -34,7 +36,8 @@ public class AuthService : IAuthService
         JwtTokenGenerator jwtTokenGenerator,
         IOptions<JwtSettings> jwtOptions,
         IOptions<PasswordResetSettings> passwordResetOptions,
-        IEmailService emailService,
+        IEmailSender emailSender,
+        IOptions<EmailSettings> emailOptions,
         ILogger<AuthService> logger)
     {
         _userManager = userManager;
@@ -42,14 +45,13 @@ public class AuthService : IAuthService
         _jwtTokenGenerator = jwtTokenGenerator;
         _jwtSettings = jwtOptions.Value;
         _passwordResetSettings = passwordResetOptions.Value;
-        _emailService = emailService;
+        _emailSender = emailSender;
+        _emailSettings = emailOptions.Value;
         _logger = logger;
     }
 
-    public async Task<Result<AuthResponse>> RegisterAsync(
+    public async Task<Result<RegisterResponse>> RegisterAsync(
         RegisterRequest request,
-        string? deviceInfo,
-        string? ipAddress,
         CancellationToken cancellationToken = default)
     {
         var email = request.Email.Trim();
@@ -58,7 +60,7 @@ public class AuthService : IAuthService
 
         if (existingUser is not null)
         {
-            return Result<AuthResponse>.Failure(AuthErrors.DuplicateEmail);
+            return Result<RegisterResponse>.Failure(AuthErrors.DuplicateEmail);
         }
 
         var user = new UserEntity
@@ -80,16 +82,113 @@ public class AuthService : IAuthService
             if (createResult.Errors.Any(error =>
                     error.Code is "DuplicateEmail" or "DuplicateUserName"))
             {
-                return Result<AuthResponse>.Failure(AuthErrors.DuplicateEmail);
+                return Result<RegisterResponse>.Failure(AuthErrors.DuplicateEmail);
             }
 
             var errors = string.Join(
                 " | ",
                 createResult.Errors.Select(error => error.Description));
 
-            return Result<AuthResponse>.Failure(
+            return Result<RegisterResponse>.Failure(
                 AuthErrors.RegistrationFailed(errors));
         }
+
+        var code = VerificationCodeGenerator.Generate();
+        var now = DateTime.UtcNow;
+        var expiresAt = now.AddMinutes(_emailSettings.VerificationCodeMinutes);
+
+        try
+        {
+            await _emailSender.SendAsync(
+                email,
+                "Shater - Verify your email",
+                BuildVerificationEmail(
+                    user.FirstName,
+                    code,
+                    _emailSettings.VerificationCodeMinutes),
+                cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Failed to send the verification email to {Email}.",
+                email);
+
+            await _userManager.DeleteAsync(user);
+
+            return Result<RegisterResponse>.Failure(
+                AuthErrors.RegistrationFailed(
+                    "The verification email could not be sent. Please try again later."));
+        }
+
+        var verificationToken = new EmailVerificationToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = VerificationCodeGenerator.Hash(code),
+            ExpiresAt = expiresAt,
+            CreatedAt = now
+        };
+
+        _dbContext.EmailVerificationTokens.Add(verificationToken);
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var response = new RegisterResponse(
+            "Registration successful. Check your email for the verification code.",
+            email,
+            RequiresEmailVerification: true);
+
+        return Result<RegisterResponse>.Success(response);
+    }
+
+    public async Task<Result<AuthResponse>> VerifyEmailAsync(
+        VerifyEmailRequest request,
+        string? deviceInfo,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        var email = request.Email.Trim();
+
+        var user = await _userManager.FindByEmailAsync(email);
+
+        if (user is null)
+        {
+            return Result<AuthResponse>.Failure(
+                AuthErrors.InvalidVerificationCode);
+        }
+
+        if (user.Status == AccountStatus.Active)
+        {
+            return Result<AuthResponse>.Failure(AuthErrors.AlreadyVerified);
+        }
+
+        var codeHash = VerificationCodeGenerator.Hash(request.Otp.Trim());
+        var now = DateTime.UtcNow;
+
+        var verificationToken = await _dbContext.EmailVerificationTokens
+            .Where(token =>
+                token.UserId == user.Id &&
+                token.TokenHash == codeHash &&
+                token.VerifiedAt == null)
+            .OrderByDescending(token => token.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (verificationToken is null)
+        {
+            return Result<AuthResponse>.Failure(
+                AuthErrors.InvalidVerificationCode);
+        }
+
+        if (verificationToken.ExpiresAt <= now)
+        {
+            return Result<AuthResponse>.Failure(
+                AuthErrors.ExpiredVerificationCode);
+        }
+
+        verificationToken.VerifiedAt = now;
+        user.Status = AccountStatus.Active;
 
         return await IssueTokensAsync(
             user,
@@ -117,7 +216,17 @@ public class AuthService : IAuthService
             user,
             request.Password);
 
-        if (!passwordIsValid || user.Status != AccountStatus.Active)
+        if (!passwordIsValid)
+        {
+            return Result<AuthResponse>.Failure(AuthErrors.InvalidCredentials);
+        }
+
+        if (user.Status == AccountStatus.pending)
+        {
+            return Result<AuthResponse>.Failure(AuthErrors.EmailNotVerified);
+        }
+
+        if (user.Status != AccountStatus.Active)
         {
             return Result<AuthResponse>.Failure(AuthErrors.InvalidCredentials);
         }
@@ -311,7 +420,6 @@ public class AuthService : IAuthService
 
         var user = await _userManager.FindByEmailAsync(normalizedEmail);
 
-        // Return generic success to avoid revealing whether the email exists.
         if (user is null)
         {
             return Result<bool>.Success(true);
@@ -379,12 +487,11 @@ public class AuthService : IAuthService
                 <p>If you did not request this, you can ignore this email.</p>
                 """;
 
-            // Email sending is temporarily disabled until the EmailService integration is ready.
-            // await _emailService.SendEmailAsync(
-            //     normalizedEmail,
-            //     "Reset Your Password",
-            //     htmlBody,
-            //     cancellationToken);
+            await _emailSender.SendAsync(
+                normalizedEmail,
+                "Reset Your Password",
+                htmlBody,
+                cancellationToken);
         }
         catch (Exception exception)
         {
@@ -398,7 +505,6 @@ public class AuthService : IAuthService
                 user.Id);
         }
 
-        // Same response whether the email exists or not.
         return Result<bool>.Success(true);
     }
 
@@ -437,6 +543,27 @@ public class AuthService : IAuthService
             refreshTokenExpiresAt);
 
         return Result<AuthResponse>.Success(response);
+    }
+
+    private static string BuildVerificationEmail(
+        string firstName,
+        string code,
+        int lifetimeMinutes)
+    {
+        var name = string.IsNullOrWhiteSpace(firstName) ? "there" : firstName;
+
+        var safeName = HtmlEncoder.Default.Encode(name);
+
+        return $"""
+            <div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1f2937">
+              <h2 style="color:#0f766e;margin:0 0 16px">Shater</h2>
+              <p>Hi {safeName},</p>
+              <p>Use the code below to verify your email address and activate your account:</p>
+              <p style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;background:#f0fdfa;color:#0f766e;padding:16px;border-radius:8px;margin:24px 0">{code}</p>
+              <p>The code expires in {lifetimeMinutes} minutes.</p>
+              <p>If you did not create a Shater account, you can ignore this message.</p>
+            </div>
+            """;
     }
 
     private static string? LimitLength(string? value, int maxLength)

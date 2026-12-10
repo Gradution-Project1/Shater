@@ -1,9 +1,8 @@
+namespace Module.User.Application.Common.Abstractions;
 
-namespace Module.User.Application.Interfaces.Services;
-
-public interface IEmailService
+public interface IEmailSender
 {
-    Task SendEmailAsync(
+    Task SendAsync(
         string toEmail,
         string subject,
         string htmlBody,

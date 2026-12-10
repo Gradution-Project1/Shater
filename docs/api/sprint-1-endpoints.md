@@ -65,21 +65,29 @@ The `title` is a stable error code — switch on it, not on `detail`.
 }
 ```
 
-`200`:
+`201`:
 
 ```json
 {
-  "accessToken": "eyJhbGciOi…",
-  "refreshToken": "CfDJ8…",
-  "accessTokenExpiresAt": "2026-12-08T20:20:00Z",
-  "refreshTokenExpiresAt": "2026-12-15T20:05:00Z"
+  "message": "Registration successful. Check your email for the verification code.",
+  "email": "mona@example.com",
+  "requiresEmailVerification": true
 }
 ```
 
-The account is created as `pending`; the returned token is valid for 15 minutes.
-Until email verification (S1-02) ships, re-login requires the account to be `Active`,
-so **keep the access token in memory/secure storage and refresh it** rather than asking
-for the password again.
+The account is created as `pending` and **no tokens are returned**. A 6-digit code is
+emailed to the address and stays valid for 15 minutes. `409` means the email is already
+registered.
+
+### `POST /api/auth/verify-email`
+
+```json
+{ "email": "mona@example.com", "otp": "482915" }
+```
+
+`200` → the same token payload as login (access + refresh token). The account becomes
+`Active` once the code is accepted.
+`400` → wrong or expired code. `409` → the address is already verified.
 
 ### `POST /api/auth/login`
 
@@ -87,8 +95,9 @@ for the password again.
 { "email": "mona@example.com", "password": "Str0ng!Passw0rd" }
 ```
 
-`200` → same token payload as register.
-`401` → wrong credentials **or** the account is not active yet.
+`200` → token payload (`accessToken`, `refreshToken`, both expiry timestamps).
+`401` → wrong credentials or a disabled/inactive account.
+`403` → correct password but the email has not been verified yet; call `/verify-email`.
 
 ### `POST /api/auth/refresh`
 
@@ -105,7 +114,7 @@ overwrite the stored value. `401` means the session is gone → send the user to
 { "refreshToken": "CfDJ8…" }
 ```
 
-`200` → the session is revoked. Safe to call with an already revoked token locally, but the
+`204` → the session is revoked. Safe to call with an already revoked token locally, but the
 API answers `401` for an unknown token.
 
 ---
@@ -224,8 +233,9 @@ free host before a demo (cold start on 256 MB RAM).
 
 ## Suggested client flow (Flutter)
 
-1. `POST /api/auth/register` or `/login` → store `accessToken` (secure storage) +
-   `refreshToken`.
+1. `POST /api/auth/register` → open the verify screen; `POST /api/auth/verify-email`
+   with the 6-digit code → store `accessToken` (secure storage) + `refreshToken`.
+   After that, `POST /api/auth/login` works normally.
 2. `GET /api/parent/approval-content` → show consent screen.
 3. `POST /api/parent/approval` with `decision: "approved"` → gate passed.
 4. `POST /api/parent/children` → child profile created (repeat up to 3).

@@ -45,9 +45,10 @@ jobs:
         env:
           DB_CONNECTION_STRING: ${{ secrets.DB_CONNECTION_STRING }}
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
-          if (-not $env:DB_CONNECTION_STRING -or -not $env:JWT_SECRET_KEY) {
-            throw 'DB_CONNECTION_STRING and JWT_SECRET_KEY repository secrets are required.'
+          if (-not $env:DB_CONNECTION_STRING -or -not $env:JWT_SECRET_KEY -or -not $env:SMTP_PASSWORD) {
+            throw 'DB_CONNECTION_STRING, JWT_SECRET_KEY and SMTP_PASSWORD repository secrets are required.'
           }
 
           $config = [ordered]@{
@@ -56,6 +57,15 @@ jobs:
             }
             Jwt = [ordered]@{
               SecretKey = $env:JWT_SECRET_KEY
+            }
+            EmailSettings = [ordered]@{
+              SmtpServer = 'smtp.gmail.com'
+              SmtpPort = 587
+              SenderName = 'Shater'
+              SenderEmail = 'infoo.shater@gmail.com'
+              Username = 'infoo.shater@gmail.com'
+              Password = $env:SMTP_PASSWORD
+              VerificationCodeMinutes = 15
             }
             Logging = [ordered]@{
               LogLevel = [ordered]@{

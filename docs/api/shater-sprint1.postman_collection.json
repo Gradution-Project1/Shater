@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Shater API — Sprint 1",
-    "description": "Auth, parental consent and child profiles for the Shater parent app.\n\nRun the Auth folder first: the tests save `accessToken`, `refreshToken` and `contentId` into the collection variables, so the other folders work without copy/paste.",
+    "description": "Auth, parental consent and child profiles for the Shater parent app.\n\nRun the Auth folder first. Register emails a 6-digit OTP: paste it into the `otp` collection variable, then run `POST /api/auth/verify-email`. The tests save `accessToken`, `refreshToken` and `contentId` into the collection variables, so the other folders work without copy/paste.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,6 +11,7 @@
     { "key": "contentId", "value": "" },
     { "key": "childId", "value": "" },
     { "key": "email", "value": "" },
+    { "key": "otp", "value": "" },
     { "key": "password", "value": "Str0ng!Passw0rd" }
   ],
   "item": [
@@ -38,10 +39,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "const body = pm.response.json();",
+                  "pm.collectionVariables.set('email', JSON.parse(pm.request.body.raw).email);",
                   "if (body.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', body.accessToken);",
                   "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
-                  "  pm.collectionVariables.set('email', JSON.parse(pm.request.body.raw).email);",
                   "}"
                 ]
               }
@@ -58,6 +59,37 @@
               "raw": "{{baseUrl}}/api/auth/register",
               "host": ["{{baseUrl}}"],
               "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/verify-email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-email",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "verify-email"]
             }
           }
         },

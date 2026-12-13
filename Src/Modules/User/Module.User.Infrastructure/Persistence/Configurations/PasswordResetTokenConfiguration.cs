@@ -12,9 +12,13 @@ public class PasswordResetTokenConfiguration : IEntityTypeConfiguration<Password
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.TokenHash).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.ResetSessionTokenHash).HasMaxLength(128);
         builder.Property(x => x.IpAddress).HasMaxLength(45);
 
-        builder.HasIndex(x => x.TokenHash).IsUnique();
+        builder.HasIndex(x => new { x.UserId, x.UsedAt });
+        builder.HasIndex(x => x.ResetSessionTokenHash)
+            .IsUnique()
+            .HasFilter("[ResetSessionTokenHash] IS NOT NULL");
 
         builder.HasOne(x => x.User)
             .WithMany(x => x.PasswordResetTokens)

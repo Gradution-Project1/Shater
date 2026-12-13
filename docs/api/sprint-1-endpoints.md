@@ -89,6 +89,23 @@ registered.
 `Active` once the code is accepted.
 `400` → wrong or expired code. `409` → the address is already verified.
 
+### `POST /api/auth/resend-verification-otp`
+
+```json
+{ "email": "mona@example.com" }
+```
+
+`200`:
+
+```json
+{ "message": "If the email belongs to an account that is not verified, a new verification code has been sent." }
+```
+
+A fresh 6-digit code is emailed and the previous unused code is invalidated, so only the
+latest code works. The response is intentionally generic for unknown addresses (`200`), so
+the endpoint does not reveal whether an account exists. `409` means the address is already
+verified. `502` means the email could not be sent; the user can retry.
+
 ### `POST /api/auth/login`
 
 ```json

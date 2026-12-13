@@ -118,8 +118,7 @@ public class AuthService : IAuthService
             await _userManager.DeleteAsync(user);
 
             return Result<RegisterResponse>.Failure(
-                AuthErrors.RegistrationFailed(
-                    "The verification email could not be sent. Please try again later."));
+                AuthErrors.VerificationEmailFailed);
         }
 
         var verificationToken = new EmailVerificationToken
@@ -195,6 +194,81 @@ public class AuthService : IAuthService
             deviceInfo,
             ipAddress,
             cancellationToken);
+    }
+
+    public async Task<Result<bool>> ResendVerificationOtpAsync(
+        ResendVerificationOtpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var email = request.Email.Trim();
+
+        var user = await _userManager.FindByEmailAsync(email);
+
+        // Do not reveal whether the address is registered.
+        if (user is null)
+        {
+            return Result<bool>.Success(true);
+        }
+
+        if (user.Status == AccountStatus.Active)
+        {
+            return Result<bool>.Failure(AuthErrors.AlreadyVerified);
+        }
+
+        if (user.Status != AccountStatus.pending)
+        {
+            return Result<bool>.Success(true);
+        }
+
+        var code = VerificationCodeGenerator.Generate();
+        var now = DateTime.UtcNow;
+        var expiresAt = now.AddMinutes(_emailSettings.VerificationCodeMinutes);
+
+        try
+        {
+            await _emailSender.SendAsync(
+                email,
+                "Shater - Verify your email",
+                BuildVerificationEmail(
+                    user.FirstName,
+                    code,
+                    _emailSettings.VerificationCodeMinutes),
+                cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Failed to resend the verification email to {Email}.",
+                email);
+
+            return Result<bool>.Failure(AuthErrors.VerificationEmailFailed);
+        }
+
+        // Only the most recently requested code stays valid.
+        var outstandingTokens = await _dbContext.EmailVerificationTokens
+            .Where(token => token.UserId == user.Id && token.VerifiedAt == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var outstandingToken in outstandingTokens)
+        {
+            outstandingToken.VerifiedAt = now;
+        }
+
+        var verificationToken = new EmailVerificationToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = VerificationCodeGenerator.Hash(code),
+            ExpiresAt = expiresAt,
+            CreatedAt = now
+        };
+
+        _dbContext.EmailVerificationTokens.Add(verificationToken);
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
     }
 
     public async Task<Result<AuthResponse>> LoginAsync(
@@ -333,6 +407,87 @@ public class AuthService : IAuthService
             cancellationToken);
     }
 
+    public async Task<Result<VerifyPasswordResetOtpResponse>> VerifyPasswordResetOtpAsync(
+        VerifyPasswordResetOtpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var email = request.Email.Trim();
+
+        var user = await _userManager.FindByEmailAsync(email);
+
+        if (user is null)
+        {
+            return Result<VerifyPasswordResetOtpResponse>.Failure(
+                AuthErrors.InvalidPasswordResetOtp);
+        }
+
+        var now = DateTime.UtcNow;
+
+        var resetToken = await _dbContext.PasswordResetTokens
+            .Where(x =>
+                x.UserId == user.Id &&
+                x.UsedAt == null &&
+                x.VerifiedAt == null)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (resetToken is null)
+        {
+            return Result<VerifyPasswordResetOtpResponse>.Failure(
+                AuthErrors.InvalidPasswordResetOtp);
+        }
+
+        if (resetToken.ExpiresAt <= now)
+        {
+            return Result<VerifyPasswordResetOtpResponse>.Failure(
+                AuthErrors.ExpiredPasswordResetOtp);
+        }
+
+        if (resetToken.FailedAttempts >= _passwordResetSettings.MaxVerificationAttempts)
+        {
+            resetToken.UsedAt = now;
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            return Result<VerifyPasswordResetOtpResponse>.Failure(
+                AuthErrors.TooManyPasswordResetAttempts);
+        }
+
+        var candidateHash = PasswordResetTokenGenerator.HashOtp(
+            resetToken.Id,
+            request.Otp.Trim());
+
+        if (!PasswordResetTokenGenerator.VerifyHash(resetToken.TokenHash, candidateHash))
+        {
+            resetToken.FailedAttempts++;
+
+            var lockedOut = resetToken.FailedAttempts >= _passwordResetSettings.MaxVerificationAttempts;
+            if (lockedOut)
+            {
+                resetToken.UsedAt = now;
+            }
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            return Result<VerifyPasswordResetOtpResponse>.Failure(
+                lockedOut
+                    ? AuthErrors.TooManyPasswordResetAttempts
+                    : AuthErrors.InvalidPasswordResetOtp);
+        }
+
+        var sessionToken = PasswordResetTokenGenerator.GenerateSessionToken();
+        var sessionExpiresAt = now.AddMinutes(
+            _passwordResetSettings.ResetSessionExpirationMinutes);
+
+        resetToken.VerifiedAt = now;
+        resetToken.ResetSessionTokenHash = PasswordResetTokenGenerator.Hash(sessionToken);
+        resetToken.ResetSessionExpiresAt = sessionExpiresAt;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result<VerifyPasswordResetOtpResponse>.Success(
+            new VerifyPasswordResetOtpResponse(sessionToken, sessionExpiresAt));
+    }
+
     public async Task<Result<bool>> ResetPasswordAsync(
         ResetPasswordRequest request,
         CancellationToken cancellationToken = default)
@@ -342,33 +497,41 @@ public class AuthService : IAuthService
         if (user is null)
         {
             return Result<bool>.Failure(
-                AuthErrors.InvalidPasswordResetToken);
+                AuthErrors.InvalidPasswordResetSession);
         }
 
-        var tokenHash = PasswordResetTokenGenerator.Hash(request.Token);
+        var sessionTokenHash = PasswordResetTokenGenerator.Hash(
+            request.ResetSessionToken.Trim());
 
         await using var transaction =
             await _dbContext.Database.BeginTransactionAsync(
                 IsolationLevel.Serializable,
                 cancellationToken);
 
+        var now = DateTime.UtcNow;
+
         var resetToken = await _dbContext.PasswordResetTokens
             .SingleOrDefaultAsync(
                 x => x.UserId == user.Id &&
-                     x.TokenHash == tokenHash &&
+                     x.ResetSessionTokenHash == sessionTokenHash &&
+                     x.VerifiedAt != null &&
                      x.UsedAt == null &&
-                     x.ExpiresAt > DateTime.UtcNow,
+                     x.ResetSessionExpiresAt != null &&
+                     x.ResetSessionExpiresAt > now,
                 cancellationToken);
 
         if (resetToken is null)
         {
             return Result<bool>.Failure(
-                AuthErrors.InvalidPasswordResetToken);
+                AuthErrors.InvalidPasswordResetSession);
         }
+
+        var identityToken =
+            await _userManager.GeneratePasswordResetTokenAsync(user);
 
         var resetResult = await _userManager.ResetPasswordAsync(
             user,
-            request.Token,
+            identityToken,
             request.NewPassword);
 
         if (!resetResult.Succeeded)
@@ -380,8 +543,6 @@ public class AuthService : IAuthService
 
             return Result<bool>.Failure(AuthErrors.PasswordResetFailed);
         }
-
-        var now = DateTime.UtcNow;
 
         resetToken.UsedAt = now;
 
@@ -427,6 +588,42 @@ public class AuthService : IAuthService
 
         var now = DateTime.UtcNow;
 
+        var latestToken = await _dbContext.PasswordResetTokens
+            .Where(x => x.UserId == user.Id)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (latestToken is not null &&
+            latestToken.CreatedAt.AddSeconds(_passwordResetSettings.ResendCooldownSeconds) > now)
+        {
+            return Result<bool>.Failure(AuthErrors.PasswordResetCooldown);
+        }
+
+        var otp = VerificationCodeGenerator.Generate();
+        var tokenId = Guid.NewGuid();
+        var otpHash = PasswordResetTokenGenerator.HashOtp(tokenId, otp);
+
+        try
+        {
+            await _emailSender.SendAsync(
+                normalizedEmail,
+                "Shater - Password reset code",
+                BuildPasswordResetEmail(
+                    user.FirstName,
+                    otp,
+                    _passwordResetSettings.OtpExpirationMinutes),
+                cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Could not send password reset email for user {UserId}",
+                user.Id);
+
+            return Result<bool>.Failure(AuthErrors.PasswordResetEmailFailed);
+        }
+
         var oldTokens = await _dbContext.PasswordResetTokens
             .Where(x => x.UserId == user.Id && x.UsedAt == null)
             .ToListAsync(cancellationToken);
@@ -436,74 +633,20 @@ public class AuthService : IAuthService
             oldToken.UsedAt = now;
         }
 
-        var identityToken =
-            await _userManager.GeneratePasswordResetTokenAsync(user);
-
-        var tokenHash = PasswordResetTokenGenerator.Hash(identityToken);
-
         var resetToken = new PasswordResetToken
         {
-            Id = Guid.NewGuid(),
+            Id = tokenId,
             UserId = user.Id,
-            TokenHash = tokenHash,
+            TokenHash = otpHash,
             CreatedAt = now,
             ExpiresAt = now.AddMinutes(
-                _passwordResetSettings.TokenExpirationMinutes),
+                _passwordResetSettings.OtpExpirationMinutes),
             IpAddress = LimitLength(ipAddress, 45)
         };
 
         _dbContext.PasswordResetTokens.Add(resetToken);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
-
-        try
-        {
-            if (string.IsNullOrWhiteSpace(
-                    _passwordResetSettings.FrontendResetUrl))
-            {
-                throw new InvalidOperationException(
-                    "FrontendResetUrl is not configured.");
-            }
-
-            var separator =
-                _passwordResetSettings.FrontendResetUrl.Contains('?')
-                    ? "&"
-                    : "?";
-
-            var resetUrl =
-                $"{_passwordResetSettings.FrontendResetUrl}{separator}" +
-                $"email={Uri.EscapeDataString(normalizedEmail)}" +
-                $"&token={Uri.EscapeDataString(identityToken)}";
-
-            var safeResetUrl = HtmlEncoder.Default.Encode(resetUrl);
-
-            var htmlBody = $"""
-                <h2>Password Reset</h2>
-                <p>We received a request to reset your password.</p>
-                <p>
-                    <a href="{safeResetUrl}">Reset your password</a>
-                </p>
-                <p>This link expires in {_passwordResetSettings.TokenExpirationMinutes} minutes.</p>
-                <p>If you did not request this, you can ignore this email.</p>
-                """;
-
-            await _emailSender.SendAsync(
-                normalizedEmail,
-                "Reset Your Password",
-                htmlBody,
-                cancellationToken);
-        }
-        catch (Exception exception)
-        {
-            resetToken.UsedAt = DateTime.UtcNow;
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            _logger.LogError(
-                exception,
-                "Could not send password reset email for user {UserId}",
-                user.Id);
-        }
 
         return Result<bool>.Success(true);
     }
@@ -562,6 +705,27 @@ public class AuthService : IAuthService
               <p style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;background:#f0fdfa;color:#0f766e;padding:16px;border-radius:8px;margin:24px 0">{code}</p>
               <p>The code expires in {lifetimeMinutes} minutes.</p>
               <p>If you did not create a Shater account, you can ignore this message.</p>
+            </div>
+            """;
+    }
+
+    private static string BuildPasswordResetEmail(
+        string firstName,
+        string code,
+        int lifetimeMinutes)
+    {
+        var name = string.IsNullOrWhiteSpace(firstName) ? "there" : firstName;
+
+        var safeName = HtmlEncoder.Default.Encode(name);
+
+        return $"""
+            <div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1f2937">
+              <h2 style="color:#0f766e;margin:0 0 16px">Shater</h2>
+              <p>Hi {safeName},</p>
+              <p>Use the code below to reset your password:</p>
+              <p style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;background:#f0fdfa;color:#0f766e;padding:16px;border-radius:8px;margin:24px 0">{code}</p>
+              <p>The code expires in {lifetimeMinutes} minutes.</p>
+              <p>If you did not request a password reset, you can ignore this message.</p>
             </div>
             """;
     }

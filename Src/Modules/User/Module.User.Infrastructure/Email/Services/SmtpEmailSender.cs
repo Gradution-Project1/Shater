@@ -1,6 +1,5 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
@@ -11,17 +10,16 @@ namespace Module.User.Infrastructure.Email.Services;
 
 public class SmtpEmailSender : IEmailSender
 {
+    private const int DefaultTimeoutMilliseconds = 15_000;
+
     private readonly EmailSettings _settings;
-    private readonly IHostEnvironment _environment;
     private readonly ILogger<SmtpEmailSender> _logger;
 
     public SmtpEmailSender(
         IOptions<EmailSettings> options,
-        IHostEnvironment environment,
         ILogger<SmtpEmailSender> logger)
     {
         _settings = options.Value;
-        _environment = environment;
         _logger = logger;
     }
 
@@ -31,25 +29,35 @@ public class SmtpEmailSender : IEmailSender
         string htmlBody,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SmtpServer) ||
-            string.IsNullOrWhiteSpace(_settings.Username) ||
-            string.IsNullOrWhiteSpace(_settings.Password))
+        var missingSettings = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(_settings.SmtpServer))
         {
-            // Local development often runs without an SMTP account. Log the
-            // message instead of sending it so the OTP flow stays testable.
-            if (_environment.IsDevelopment())
-            {
-                _logger.LogWarning(
-                    "SMTP is not configured; email to {ToEmail} with subject '{Subject}' was not sent. Body: {Body}",
-                    toEmail,
-                    subject,
-                    htmlBody);
+            missingSettings.Add($"{EmailSettings.SectionName}:SmtpServer");
+        }
 
-                return;
-            }
+        if (string.IsNullOrWhiteSpace(_settings.Username))
+        {
+            missingSettings.Add($"{EmailSettings.SectionName}:Username");
+        }
 
-            throw new InvalidOperationException(
-                "EmailSettings (SmtpServer, Username, Password) are not configured.");
+        if (string.IsNullOrWhiteSpace(_settings.Password))
+        {
+            missingSettings.Add($"{EmailSettings.SectionName}:Password");
+        }
+
+        if (missingSettings.Count > 0)
+        {
+            var messageText =
+                $"SMTP email delivery is not configured. Missing setting(s): {string.Join(", ", missingSettings)}.";
+
+            _logger.LogError(
+                "Cannot send email to {ToEmail} with subject '{Subject}': {Error}",
+                toEmail,
+                subject,
+                messageText);
+
+            throw new InvalidOperationException(messageText);
         }
 
         var senderEmail = string.IsNullOrWhiteSpace(_settings.SenderEmail)
@@ -69,28 +77,54 @@ public class SmtpEmailSender : IEmailSender
 
         using var client = new SmtpClient
         {
+            Timeout = DefaultTimeoutMilliseconds,
             CheckCertificateRevocation = false
         };
 
-        var socketOptions = _settings.SmtpPort == 465
-            ? SecureSocketOptions.SslOnConnect
-            : SecureSocketOptions.StartTls;
+        var socketOptions = _settings.SmtpPort switch
+        {
+            465 => SecureSocketOptions.SslOnConnect,
+            587 => SecureSocketOptions.StartTls,
+            _ => SecureSocketOptions.Auto
+        };
 
-        await client.ConnectAsync(
-            _settings.SmtpServer,
-            _settings.SmtpPort,
-            socketOptions,
-            cancellationToken);
+        try
+        {
+            await client.ConnectAsync(
+                _settings.SmtpServer,
+                _settings.SmtpPort,
+                socketOptions,
+                cancellationToken);
 
-        await client.AuthenticateAsync(
-            _settings.Username,
-            _settings.Password,
-            cancellationToken);
+            await client.AuthenticateAsync(
+                _settings.Username,
+                _settings.Password,
+                cancellationToken);
 
-        await MailKit.IMailTransportExtensions.SendAsync(
-            client,
-            message,
-            cancellationToken);
-        await client.DisconnectAsync(true, cancellationToken);
+            await MailKit.IMailTransportExtensions.SendAsync(
+                client,
+                message,
+                cancellationToken);
+            await client.DisconnectAsync(true, cancellationToken);
+
+            _logger.LogInformation(
+                "Email with subject '{Subject}' successfully sent to {ToEmail} via {SmtpServer}:{SmtpPort}.",
+                subject,
+                toEmail,
+                _settings.SmtpServer,
+                _settings.SmtpPort);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Failed to send email with subject '{Subject}' to {ToEmail} via {SmtpServer}:{SmtpPort}.",
+                subject,
+                toEmail,
+                _settings.SmtpServer,
+                _settings.SmtpPort);
+
+            throw;
+        }
     }
 }

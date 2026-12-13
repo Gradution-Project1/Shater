@@ -326,9 +326,19 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(45)
                         .HasColumnType("nvarchar(45)");
+
+                    b.Property<DateTime?>("ResetSessionExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResetSessionTokenHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -341,12 +351,16 @@ namespace Module.User.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                    b.HasIndex("ResetSessionTokenHash")
+                        .IsUnique()
+                        .HasFilter("[ResetSessionTokenHash] IS NOT NULL");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "UsedAt");
 
                     b.ToTable("PasswordResetTokens", "user");
                 });

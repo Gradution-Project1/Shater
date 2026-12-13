@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Module.User.Application.Authentication.Contracts;
 using Module.User.Application.Authentication.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
+using Module.User.PublicAPI.RateLimiting;
 
 namespace Module.User.PublicAPI.Controllers;
 
@@ -19,6 +21,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimitingPolicies.VerificationEmail)]
     public async Task<IActionResult> Register(
         [FromBody] RegisterRequest request,
         CancellationToken cancellationToken)
@@ -36,6 +39,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("verify-email")]
+    [EnableRateLimiting(RateLimitingPolicies.OtpVerification)]
     public async Task<IActionResult> VerifyEmail(
         [FromBody] VerifyEmailRequest request,
         CancellationToken cancellationToken)
@@ -47,6 +51,25 @@ public class AuthController : ControllerBase
             cancellationToken);
 
         return ToActionResult(result);
+    }
+
+    [HttpPost("resend-verification-otp")]
+    [EnableRateLimiting(RateLimitingPolicies.VerificationEmail)]
+    public async Task<IActionResult> ResendVerificationOtp(
+        [FromBody] ResendVerificationOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResendVerificationOtpAsync(
+            request,
+            cancellationToken);
+
+        if (result.IsFailure)
+            return ToErrorResult(result.Error);
+
+        return Ok(new
+        {
+            Message = "If the email belongs to an account that is not verified, a new verification code has been sent."
+        });
     }
 
     [HttpPost("login")]
@@ -112,6 +135,7 @@ public class AuthController : ControllerBase
             AuthErrors.EmailNotVerifiedCode => StatusCodes.Status403Forbidden,
             AuthErrors.InvalidVerificationCodeCode => StatusCodes.Status400BadRequest,
             AuthErrors.ExpiredVerificationCodeCode => StatusCodes.Status400BadRequest,
+            AuthErrors.VerificationEmailFailedCode => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest
         };
 

@@ -15,6 +15,10 @@ public interface IAuthService
         string? ipAddress,
         CancellationToken cancellationToken = default);
 
+    Task<Result<bool>> ResendVerificationOtpAsync(
+        ResendVerificationOtpRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<Result<AuthResponse>> LoginAsync(
         LoginRequest request,
         string? deviceInfo,
@@ -32,6 +36,10 @@ public interface IAuthService
     Task<Result<bool>> ForgotPasswordAsync(
         ForgotPasswordRequest request,
         string? ipAddress,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<VerifyPasswordResetOtpResponse>> VerifyPasswordResetOtpAsync(
+        VerifyPasswordResetOtpRequest request,
         CancellationToken cancellationToken = default);
 
     Task<Result<bool>> ResetPasswordAsync(

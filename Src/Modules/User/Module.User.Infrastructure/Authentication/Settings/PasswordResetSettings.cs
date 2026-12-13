@@ -5,7 +5,11 @@ public class PasswordResetSettings
 {
     public const string SectionName = "PasswordReset";
 
-    public int TokenExpirationMinutes { get; set; } = 30;
+    public int OtpExpirationMinutes { get; set; } = 15;
 
-    public string FrontendResetUrl { get; set; } = string.Empty;
+    public int ResetSessionExpirationMinutes { get; set; } = 15;
+
+    public int MaxVerificationAttempts { get; set; } = 5;
+
+    public int ResendCooldownSeconds { get; set; } = 60;
 }

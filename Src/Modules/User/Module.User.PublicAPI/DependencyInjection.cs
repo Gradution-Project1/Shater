@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Module.User.Infrastructure;
+using Module.User.PublicAPI.RateLimiting;
 
 namespace Module.User.PublicAPI;
 
@@ -11,6 +12,7 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         services.AddUserInfrastructure(configuration);
+        services.AddUserRateLimiting(configuration);
 
         return services;
     }

@@ -52,8 +52,8 @@ public static class DependencyInjection
         services.Configure<Module.User.Infrastructure.Authentication.Settings.JwtSettings>(
             configuration.GetSection("Jwt"));
 
-        services.Configure<Module.User.Infrastructure.Authentication.Settings.PasswordResetSettings>(
-            configuration.GetSection("PasswordReset"));
+        services.Configure<PasswordResetSettings>(
+            configuration.GetSection(PasswordResetSettings.SectionName));
 
         services.AddScoped<
             Module.User.Infrastructure.Authentication.Services.JwtTokenGenerator>();

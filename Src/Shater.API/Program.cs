@@ -151,6 +151,9 @@ app.UseSwaggerUI();
 // Allow browser clients (Flutter Web / React) to call the API.
 app.UseCors("Frontend");
 
+// Enforce per-endpoint rate limits (runs after ForwardedHeaders so client IP is accurate).
+app.UseRateLimiter();
+
 // Authentication and Authorization
 app.UseAuthentication();
 app.UseAuthorization();

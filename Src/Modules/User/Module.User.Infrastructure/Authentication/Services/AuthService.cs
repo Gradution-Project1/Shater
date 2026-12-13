@@ -5,15 +5,15 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Module.User.Application.Authentication.Contracts;
-using Module.User.Application.Authentication.Services;
 using Module.User.Application.Common.Abstractions;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
+using Module.User.Application.Features.Authentication.Contracts;
+using Module.User.Application.Features.Authentication.Services;
 using Module.User.Domain.Enums;
 using Module.User.Domain.Models;
+using Module.User.Infrastructure.Email;
 using Module.User.Infrastructure.Authentication.Settings;
-using Module.User.Infrastructure.Email.Settings;
 using Module.User.Infrastructure.Persistence;
 using UserEntity = Module.User.Domain.Models.User;
 
@@ -93,7 +93,7 @@ public class AuthService : IAuthService
                 AuthErrors.RegistrationFailed(errors));
         }
 
-        var code = VerificationCodeGenerator.Generate();
+        var code = SecurityTokenGenerator.GenerateNumericOtp();
         var now = DateTime.UtcNow;
         var expiresAt = now.AddMinutes(_emailSettings.VerificationCodeMinutes);
 
@@ -125,7 +125,7 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
-            TokenHash = VerificationCodeGenerator.Hash(code),
+            TokenHash = SecurityTokenGenerator.Hash(code),
             ExpiresAt = expiresAt,
             CreatedAt = now
         };
@@ -163,7 +163,7 @@ public class AuthService : IAuthService
             return Result<AuthResponse>.Failure(AuthErrors.AlreadyVerified);
         }
 
-        var codeHash = VerificationCodeGenerator.Hash(request.Otp.Trim());
+        var codeHash = SecurityTokenGenerator.Hash(request.Otp.Trim());
         var now = DateTime.UtcNow;
 
         var verificationToken = await _dbContext.EmailVerificationTokens
@@ -220,7 +220,7 @@ public class AuthService : IAuthService
             return Result<bool>.Success(true);
         }
 
-        var code = VerificationCodeGenerator.Generate();
+        var code = SecurityTokenGenerator.GenerateNumericOtp();
         var now = DateTime.UtcNow;
         var expiresAt = now.AddMinutes(_emailSettings.VerificationCodeMinutes);
 
@@ -259,7 +259,7 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
-            TokenHash = VerificationCodeGenerator.Hash(code),
+            TokenHash = SecurityTokenGenerator.Hash(code),
             ExpiresAt = expiresAt,
             CreatedAt = now
         };
@@ -316,7 +316,7 @@ public class AuthService : IAuthService
         RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
-        var tokenHash = RefreshTokenGenerator.Hash(request.RefreshToken);
+        var tokenHash = SecurityTokenGenerator.Hash(request.RefreshToken);
 
         await using var transaction =
             await _dbContext.Database.BeginTransactionAsync(
@@ -339,12 +339,12 @@ public class AuthService : IAuthService
             return Result<AuthResponse>.Failure(AuthErrors.InvalidRefreshToken);
         }
 
-        var newRefreshToken = RefreshTokenGenerator.Generate();
+        var newRefreshToken = SecurityTokenGenerator.GenerateRandomToken(64);
         var newRefreshTokenExpiresAt = now.AddDays(
             _jwtSettings.RefreshTokenDays);
 
         session.RefreshTokenHash =
-            RefreshTokenGenerator.Hash(newRefreshToken);
+            SecurityTokenGenerator.Hash(newRefreshToken);
         session.ExpiresAt = newRefreshTokenExpiresAt;
 
         var accessToken = _jwtTokenGenerator.Generate(session.User);
@@ -366,7 +366,7 @@ public class AuthService : IAuthService
         RefreshTokenRequest request,
         CancellationToken cancellationToken = default)
     {
-        var tokenHash = RefreshTokenGenerator.Hash(request.RefreshToken);
+        var tokenHash = SecurityTokenGenerator.Hash(request.RefreshToken);
 
         var session = await _dbContext.UserSessions
             .SingleOrDefaultAsync(
@@ -452,11 +452,11 @@ public class AuthService : IAuthService
                 AuthErrors.TooManyPasswordResetAttempts);
         }
 
-        var candidateHash = PasswordResetTokenGenerator.HashOtp(
+        var candidateHash = SecurityTokenGenerator.HashScoped(
             resetToken.Id,
             request.Otp.Trim());
 
-        if (!PasswordResetTokenGenerator.VerifyHash(resetToken.TokenHash, candidateHash))
+        if (!SecurityTokenGenerator.VerifyHash(resetToken.TokenHash, candidateHash))
         {
             resetToken.FailedAttempts++;
 
@@ -474,12 +474,12 @@ public class AuthService : IAuthService
                     : AuthErrors.InvalidPasswordResetOtp);
         }
 
-        var sessionToken = PasswordResetTokenGenerator.GenerateSessionToken();
+        var sessionToken = SecurityTokenGenerator.GenerateRandomToken(32);
         var sessionExpiresAt = now.AddMinutes(
             _passwordResetSettings.ResetSessionExpirationMinutes);
 
         resetToken.VerifiedAt = now;
-        resetToken.ResetSessionTokenHash = PasswordResetTokenGenerator.Hash(sessionToken);
+        resetToken.ResetSessionTokenHash = SecurityTokenGenerator.Hash(sessionToken);
         resetToken.ResetSessionExpiresAt = sessionExpiresAt;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -500,7 +500,7 @@ public class AuthService : IAuthService
                 AuthErrors.InvalidPasswordResetSession);
         }
 
-        var sessionTokenHash = PasswordResetTokenGenerator.Hash(
+        var sessionTokenHash = SecurityTokenGenerator.Hash(
             request.ResetSessionToken.Trim());
 
         await using var transaction =
@@ -599,9 +599,9 @@ public class AuthService : IAuthService
             return Result<bool>.Failure(AuthErrors.PasswordResetCooldown);
         }
 
-        var otp = VerificationCodeGenerator.Generate();
+        var otp = SecurityTokenGenerator.GenerateNumericOtp();
         var tokenId = Guid.NewGuid();
-        var otpHash = PasswordResetTokenGenerator.HashOtp(tokenId, otp);
+        var otpHash = SecurityTokenGenerator.HashScoped(tokenId, otp);
 
         try
         {
@@ -658,7 +658,7 @@ public class AuthService : IAuthService
         CancellationToken cancellationToken)
     {
         var accessToken = _jwtTokenGenerator.Generate(user);
-        var refreshToken = RefreshTokenGenerator.Generate();
+        var refreshToken = SecurityTokenGenerator.GenerateRandomToken(64);
 
         var now = DateTime.UtcNow;
         var refreshTokenExpiresAt = now.AddDays(
@@ -668,7 +668,7 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
-            RefreshTokenHash = RefreshTokenGenerator.Hash(refreshToken),
+            RefreshTokenHash = SecurityTokenGenerator.Hash(refreshToken),
             DeviceInfo = LimitLength(deviceInfo, 500),
             IpAddress = LimitLength(ipAddress, 45),
             CreatedAt = now,

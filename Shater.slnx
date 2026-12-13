@@ -9,4 +9,7 @@
     <Project Path="Src/Modules/User/Module.User.Infrastructure/Module.User.Infrastructure.csproj" />
     <Project Path="Src/Modules/User/Module.User.PublicAPI/Module.User.PublicAPI.csproj" />
   </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Shater.API.E2ETests/Shater.API.E2ETests.csproj" />
+  </Folder>
 </Solution>

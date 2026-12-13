@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Module.User.Application.Authentication.Contracts;
-using Module.User.Application.Authentication.Services;
 using Module.User.Application.Common.Errors;
 using Module.User.Application.Common.Results;
+using Module.User.Application.Features.Authentication.Contracts;
+using Module.User.Application.Features.Authentication.Services;
 using Module.User.PublicAPI.RateLimiting;
 
 namespace Module.User.PublicAPI.Controllers;
@@ -63,13 +63,9 @@ public class AuthController : ControllerBase
             request,
             cancellationToken);
 
-        if (result.IsFailure)
-            return ToErrorResult(result.Error);
-
-        return Ok(new
-        {
-            Message = "If the email belongs to an account that is not verified, a new verification code has been sent."
-        });
+        return ToMessageResult(
+            result,
+            "If the email belongs to an account that is not verified, a new verification code has been sent.");
     }
 
     [HttpPost("login")]
@@ -113,6 +109,64 @@ public class AuthController : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimitingPolicies.PasswordResetEmail)]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ForgotPasswordAsync(
+            request,
+            ClientIp,
+            cancellationToken);
+
+        return ToMessageResult(
+            result,
+            "If the email is registered, a password reset verification code has been sent.");
+    }
+
+    [HttpPost("resend-password-reset")]
+    [EnableRateLimiting(RateLimitingPolicies.PasswordResetEmail)]
+    public async Task<IActionResult> ResendPasswordReset(
+        [FromBody] ResendPasswordResetRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResendPasswordResetAsync(
+            request,
+            ClientIp,
+            cancellationToken);
+
+        return ToMessageResult(
+            result,
+            "If the email is registered, a new password reset verification code has been sent.");
+    }
+
+    [HttpPost("verify-password-reset-otp")]
+    [EnableRateLimiting(RateLimitingPolicies.OtpVerification)]
+    public async Task<IActionResult> VerifyPasswordResetOtp(
+        [FromBody] VerifyPasswordResetOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.VerifyPasswordResetOtpAsync(
+            request,
+            cancellationToken);
+
+        return ToActionResult(result);
+    }
+
+    [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitingPolicies.OtpVerification)]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResetPasswordAsync(
+            request,
+            cancellationToken);
+
+        return ToMessageResult(result, "Password reset successfully.");
+    }
+
     private string? UserAgent => Request.Headers["User-Agent"].ToString();
 
     private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -122,6 +176,13 @@ public class AuthController : ControllerBase
         return result.IsFailure
             ? ToErrorResult(result.Error)
             : Ok(result.Value);
+    }
+
+    private IActionResult ToMessageResult(Result<bool> result, string successMessage)
+    {
+        return result.IsFailure
+            ? ToErrorResult(result.Error)
+            : Ok(new { Message = successMessage });
     }
 
     private IActionResult ToErrorResult(Error error)
@@ -135,7 +196,14 @@ public class AuthController : ControllerBase
             AuthErrors.EmailNotVerifiedCode => StatusCodes.Status403Forbidden,
             AuthErrors.InvalidVerificationCodeCode => StatusCodes.Status400BadRequest,
             AuthErrors.ExpiredVerificationCodeCode => StatusCodes.Status400BadRequest,
+            AuthErrors.InvalidPasswordResetOtpCode => StatusCodes.Status400BadRequest,
+            AuthErrors.ExpiredPasswordResetOtpCode => StatusCodes.Status400BadRequest,
+            AuthErrors.InvalidPasswordResetSessionCode => StatusCodes.Status400BadRequest,
+            AuthErrors.PasswordResetFailedCode => StatusCodes.Status400BadRequest,
+            AuthErrors.TooManyPasswordResetAttemptsCode => StatusCodes.Status429TooManyRequests,
+            AuthErrors.PasswordResetCooldownCode => StatusCodes.Status429TooManyRequests,
             AuthErrors.VerificationEmailFailedCode => StatusCodes.Status502BadGateway,
+            AuthErrors.PasswordResetEmailFailedCode => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest
         };
 

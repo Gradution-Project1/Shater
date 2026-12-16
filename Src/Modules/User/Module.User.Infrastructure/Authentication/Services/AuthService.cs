@@ -357,7 +357,9 @@ public class AuthService : IAuthService
             accessToken.Value,
             newRefreshToken,
             accessToken.ExpiresAt,
-            newRefreshTokenExpiresAt);
+            newRefreshTokenExpiresAt,
+            session.User.FirstName,
+            session.User.LastName);
 
         return Result<AuthResponse>.Success(response);
     }
@@ -683,7 +685,9 @@ public class AuthService : IAuthService
             accessToken.Value,
             refreshToken,
             accessToken.ExpiresAt,
-            refreshTokenExpiresAt);
+            refreshTokenExpiresAt,
+            user.FirstName,
+            user.LastName);
 
         return Result<AuthResponse>.Success(response);
     }
